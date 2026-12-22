@@ -10,3 +10,7 @@
 - Update `PROGRESS.md` whenever a task or subtask is completed.
 - At the end of each major task, remind me to open a fresh chat (or run `/compact`)
   before starting the next task so the context stays clean and cheap.
+
+# Git Hygiene
+- Commit completed work locally per task (bundling a task's subtasks together is fine).
+- Never run `git push`—I will push to GitHub myself.
