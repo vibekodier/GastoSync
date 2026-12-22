@@ -1,0 +1,174 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import worker, { type Env } from "../src/index";
+
+const SAMPLE_EML = [
+  "From: TikTok Shop <no-reply@shop.tiktok.com>",
+  "To: expenses@example.com",
+  "Subject: Your order is confirmed!",
+  "Message-ID: <tiktok-123@shop.tiktok.com>",
+  "Date: Sun, 22 Nov 2026 09:22:00 +0800",
+  "Content-Type: text/html; charset=utf-8",
+  "",
+  "<div>Order ID: 576899112233</div><div>Total ₱505.00</div>",
+].join("\r\n");
+
+function createMockEmailMessage(rawEml: string): ForwardableEmailMessage {
+  const bytes = new TextEncoder().encode(rawEml);
+  const raw = new ReadableStream<Uint8Array>({
+    start(controller) {
+      if (bytes.byteLength > 0) {
+        controller.enqueue(bytes);
+      }
+      controller.close();
+    },
+  });
+
+  return {
+    from: "no-reply@shop.tiktok.com",
+    to: "expenses@example.com",
+    headers: new Headers({
+      from: "TikTok Shop <no-reply@shop.tiktok.com>",
+      subject: "Your order is confirmed!",
+    }),
+    raw,
+    rawSize: bytes.byteLength,
+    canBeForwarded: true,
+    setReject: vi.fn(),
+    forward: vi.fn(async () => ({ messageId: "<forwarded@example.com>" })),
+    reply: vi.fn(async () => ({ messageId: "<reply@example.com>" })),
+  };
+}
+
+const TEST_ENV: Env = {
+  BACKEND_URL: "https://expense-api.example.com/",
+  API_KEY: "test-secret-api-key-1234567890123456",
+};
+
+const MOCK_CTX = {
+  waitUntil: vi.fn(),
+  passThroughOnException: vi.fn(),
+} as unknown as ExecutionContext;
+
+describe("Cloudflare Email Worker", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("forwards raw .eml to POST /api/ingest/email with x-api-key header", async () => {
+    const fetchMock = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({ outcome: "CREATED", tier: 2, rawEventId: 1 }),
+        { status: 201, headers: { "Content-Type": "application/json" } },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const message = createMockEmailMessage(SAMPLE_EML);
+    await worker.email!(message, TEST_ENV, MOCK_CTX);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://expense-api.example.com/api/ingest/email");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toEqual({
+      "Content-Type": "application/json",
+      "x-api-key": TEST_ENV.API_KEY,
+    });
+
+    const payload = JSON.parse(init.body as string) as {
+      rawEmail: string;
+      receivedAt: string;
+    };
+    expect(payload.rawEmail).toBe(SAMPLE_EML);
+    expect(Number.isNaN(Date.parse(payload.receivedAt))).toBe(false);
+    expect(message.setReject).not.toHaveBeenCalled();
+  });
+
+  it("treats 200 IGNORED/DUPLICATE/MATCHED and 202 FAILED responses as complete without retrying", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ outcome: "IGNORED", reason: "promo" }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ outcome: "FAILED", rawEventId: 9 }), {
+          status: 202,
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      worker.email!(createMockEmailMessage(SAMPLE_EML), TEST_ENV, MOCK_CTX),
+    ).resolves.toBeUndefined();
+    await expect(
+      worker.email!(createMockEmailMessage(SAMPLE_EML), TEST_ENV, MOCK_CTX),
+    ).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips empty emails without calling backend or rejecting", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const message = createMockEmailMessage("   \r\n  ");
+    await expect(worker.email!(message, TEST_ENV, MOCK_CTX)).resolves.toBeUndefined();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(message.setReject).not.toHaveBeenCalled();
+  });
+
+  it("does not throw on permanent 400/413 payload rejections", async () => {
+    const fetchMock = vi.fn(async () => {
+      return new Response(JSON.stringify({ error: "Payload too large" }), {
+        status: 413,
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const message = createMockEmailMessage(SAMPLE_EML);
+    await expect(worker.email!(message, TEST_ENV, MOCK_CTX)).resolves.toBeUndefined();
+    expect(message.setReject).not.toHaveBeenCalled();
+  });
+
+  it("throws on 5xx and 401 responses so Cloudflare triggers retry/alerting", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("Service Unavailable", { status: 503 }))
+      .mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      worker.email!(createMockEmailMessage(SAMPLE_EML), TEST_ENV, MOCK_CTX),
+    ).rejects.toThrow("HTTP 503");
+
+    await expect(
+      worker.email!(createMockEmailMessage(SAMPLE_EML), TEST_ENV, MOCK_CTX),
+    ).rejects.toThrow("HTTP 401");
+  });
+
+  it("throws when BACKEND_URL or API_KEY secrets are missing", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      worker.email!(
+        createMockEmailMessage(SAMPLE_EML),
+        { BACKEND_URL: "", API_KEY: "secret" },
+        MOCK_CTX,
+      ),
+    ).rejects.toThrow("Missing required worker secrets");
+
+    await expect(
+      worker.email!(
+        createMockEmailMessage(SAMPLE_EML),
+        { BACKEND_URL: "https://expense-api.example.com", API_KEY: "  " },
+        MOCK_CTX,
+      ),
+    ).rejects.toThrow("Missing required worker secrets");
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
