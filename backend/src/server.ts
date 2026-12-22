@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { z } from "zod";
 import { createApp } from "./app";
-import { createPrismaClient } from "./db/client";
+import { createPrismaClient, validateDatabaseUrl } from "./db/client";
 import { createOpenAiCompatibleClient, type LlmClient } from "./parsers/tier3";
 
 // Treat `KEY=""` in .env the same as an unset variable
@@ -10,7 +10,20 @@ const emptyToUndefined = (value: unknown) =>
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  DATABASE_URL: z.string().trim().min(1),
+  DATABASE_URL: z
+    .string()
+    .trim()
+    .min(1)
+    .superRefine((value, ctx) => {
+      try {
+        validateDatabaseUrl(value);
+      } catch (error) {
+        ctx.addIssue({
+          code: "custom",
+          message: error instanceof Error ? error.message : "Invalid DATABASE_URL",
+        });
+      }
+    }),
   API_KEY: z.string().trim().min(32, "API_KEY must be at least 32 characters"),
   LLM_API_URL: z.preprocess(emptyToUndefined, z.url().optional()),
   LLM_API_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
@@ -42,7 +55,7 @@ const llmClient = buildLlmClient();
 const prisma = createPrismaClient(env.DATABASE_URL);
 const app = createApp({ db: prisma, apiKey: env.API_KEY, llmClient });
 
-const server = app.listen(env.PORT, (error) => {
+const server = app.listen(env.PORT, "0.0.0.0", (error) => {
   if (error) {
     console.error("Failed to start server:", error.message);
     process.exit(1);

@@ -39,3 +39,7 @@
   - [x] `backend`: INT4 + string/array bounds in `schema.ts`/`parsePhpToCentavos`, expanded SMS blocklist + amount/`pesos`/ref signal in `pipeline.ts`, `rawSms` 10k cap, prompt-injection framing in `tier3.ts`, `/api`-scoped `express.json` + `nosniff`/`no-store` headers (86/86 Vitest tests)
   - [x] `android`: removed `BuildConfig.API_KEY`, Android Keystore AES-256-GCM encryption in `AppConfig.kt` (`AesGcmCrypto.kt`), disabled OkHttp redirects, expanded `SmsFilter.kt`, enforced `https://` + host-change key guard in Settings (20/20 JUnit tests; `app-debug.apk` rebuilt)
 - [ ] **Task 7: Docker Compose (local) & $0 Cloud Deploy (Neon + Render)**
+  - [x] Part 1: Initial Prisma migration (`prisma/migrations/0001_init/migration.sql` + `migration_lock.toml`), `prisma.config.ts` optional `DATABASE_URL` so `prisma generate` works in Docker builds, `validateDatabaseUrl` TLS enforcement (`sslmode=require` / `sslmode=verify-full`, rejecting `uselibpqcompat=true` & weak modes) + verified `pg-connection-string` v2.14.1 TLS semantics (92/92 Vitest tests), `0.0.0.0` bind in `src/server.ts`, updated `.env.example`
+  - [ ] Part 2: `backend/Dockerfile`, `backend/.dockerignore`, root `docker-compose.yml` + local build/smoke test
+  - [ ] Part 3: `render.yaml` Blueprint + `DEPLOY.md` (Neon TLS, Render, `email-worker`, Android wiring)
+  - [ ] Part 4: Live Neon + Render deploy verification + local commit
