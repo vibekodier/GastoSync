@@ -169,6 +169,9 @@ class ExpenseTrackerApiClient(
             // Render free-tier cold starts can take up to ~40s
             .readTimeout(45, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
+            // Never forward x-api-key across 3xx redirects
+            .followRedirects(false)
+            .followSslRedirects(false)
             .build()
     }
 }

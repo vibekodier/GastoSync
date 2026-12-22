@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 val COMMON_CATEGORIES = listOf(
     "Food",
@@ -84,13 +85,25 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
 
     fun saveConfig(backendUrl: String, apiKey: String): String? {
         val trimmedUrl = backendUrl.trim().trimEnd('/')
-        val validScheme = trimmedUrl.startsWith("https://") || trimmedUrl.startsWith("http://")
-        if (trimmedUrl.isNotEmpty() && !validScheme) {
-            return "Backend URL must start with http:// or https://"
+        if (trimmedUrl.isNotEmpty() && !trimmedUrl.startsWith("https://")) {
+            return "Backend URL must start with https://"
+        }
+
+        val previousHost = _uiState.value.config.backendUrl.toHttpUrlOrNull()?.host
+        val newHost = trimmedUrl.toHttpUrlOrNull()?.host
+        val trimmedKey = apiKey.trim()
+        if (
+            previousHost != null &&
+            newHost != null &&
+            !previousHost.equals(newHost, ignoreCase = true) &&
+            trimmedKey.isNotEmpty() &&
+            trimmedKey == _uiState.value.config.apiKey
+        ) {
+            return "Backend host changed — re-enter your API key for the new host"
         }
 
         val app = getApplication<Application>()
-        AppConfig.save(app, trimmedUrl, apiKey)
+        AppConfig.save(app, trimmedUrl, trimmedKey)
         val updated = AppConfig.read(app)
         _uiState.update {
             it.copy(

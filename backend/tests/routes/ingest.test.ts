@@ -249,4 +249,31 @@ describe("POST /api/ingest/sms & POST /api/ingest/email", () => {
     expect(res.body.outcome).toBe("CREATED");
     expect(res.body.transaction.amountCentavos).toBe(15000);
   });
+
+  it("rejects oversized rawSms payloads over 10,000 chars with 400", async () => {
+    const { store, rawEvents } = createInMemoryStore();
+    const app = createApp({ db: store, apiKey: API_KEY });
+
+    const res = await request(app)
+      .post("/api/ingest/sms")
+      .set("x-api-key", API_KEY)
+      .send({ rawSms: "a".repeat(10_001) });
+
+    expect(res.status).toBe(400);
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(rawEvents).toHaveLength(0);
+  });
+
+  it("returns 404 (not 400) for unauthenticated malformed JSON on non-/api routes", async () => {
+    const { store } = createInMemoryStore();
+    const app = createApp({ db: store, apiKey: API_KEY });
+
+    const res = await request(app)
+      .post("/unknown")
+      .set("Content-Type", "application/json")
+      .send("{invalid-json");
+
+    expect(res.status).toBe(404);
+  });
 });

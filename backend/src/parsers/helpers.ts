@@ -1,4 +1,4 @@
-import type { ParsedTransactionItem } from "./schema";
+import { MAX_INT32, type ParsedTransactionItem } from "./schema";
 
 const CURRENCY_AMOUNT_PATTERN = /(?:₱|PHP|PhP|P)\s*[\d,]+(?:\.\d{1,2})?/i;
 
@@ -40,7 +40,12 @@ export function parsePhpToCentavos(raw: string): number | null {
     return null;
   }
 
-  return pesos * 100 + centavos;
+  const total = pesos * 100 + centavos;
+  if (!Number.isSafeInteger(total) || total > MAX_INT32) {
+    return null;
+  }
+
+  return total;
 }
 
 /**

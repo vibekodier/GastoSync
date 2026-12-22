@@ -43,9 +43,14 @@ export function createApp(options: CreateAppOptions): Express {
     res.json({ status: "ok" });
   });
 
-  // Authenticate before JSON parsing so unauthenticated traffic never buffers 2MB bodies
+  // Set defensive headers and authenticate before JSON parsing so unauthenticated traffic never buffers 2MB bodies
+  app.use("/api", (_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "no-store");
+    next();
+  });
   app.use("/api", createApiKeyAuth(options.apiKey));
-  app.use(express.json({ limit: "2mb" }));
+  app.use("/api", express.json({ limit: "2mb" }));
 
   app.use("/api/ingest", createIngestRouter(options.db, options.llmClient));
   app.use("/api/transactions", createTransactionsRouter(options.db));

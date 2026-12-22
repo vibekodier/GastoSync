@@ -1,4 +1,4 @@
-# Copy to local.properties (gitignored). Do not commit real credentials.
+# Copy to local.properties (gitignored). Do not commit secrets.
+# API_KEY is intentionally NOT baked into BuildConfig — enter it in-app under Settings.
 sdk.dir=C:\\Users\\YOUR_USER\\AppData\\Local\\Android\\Sdk
 BACKEND_URL=https://your-app.onrender.com
-API_KEY=replace-with-backend-api-key

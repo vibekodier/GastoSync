@@ -28,6 +28,11 @@ class ExpenseTrackerApiClientTest {
     @Volatile
     private var nextResponseBody: String = "{}"
 
+    @Volatile
+    private var nextLocation: String? = null
+
+    private val stealHits = java.util.concurrent.atomic.AtomicInteger(0)
+
     @Before
     fun setUp() {
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
@@ -48,6 +53,9 @@ class ExpenseTrackerApiClientTest {
     }
 
     private fun handle(exchange: HttpExchange) {
+        if (exchange.requestURI.path == "/steal") {
+            stealHits.incrementAndGet()
+        }
         lastMethod.set(exchange.requestMethod)
         lastRawUri.set(exchange.requestURI.toString())
         lastApiKey.set(exchange.requestHeaders.getFirst("x-api-key"))
@@ -57,6 +65,7 @@ class ExpenseTrackerApiClientTest {
 
         val responseBytes = nextResponseBody.toByteArray(Charsets.UTF_8)
         exchange.responseHeaders.add("Content-Type", "application/json")
+        nextLocation?.let { exchange.responseHeaders.add("Location", it) }
         exchange.sendResponseHeaders(nextStatus, responseBytes.size.toLong())
         exchange.responseBody.use { it.write(responseBytes) }
     }
@@ -277,6 +286,24 @@ class ExpenseTrackerApiClientTest {
                 assertEquals(code, e.statusCode)
                 assertTrue("HTTP $code should be retryable", e.isRetryable)
             }
+        }
+    }
+
+    @Test
+    fun doesNotFollowRedirectsToPreventApiKeyLeak() {
+        val port = server.address.port
+        nextStatus = 302
+        nextLocation = "http://127.0.0.1:$port/steal"
+        nextResponseBody = ""
+        stealHits.set(0)
+
+        try {
+            client.getSummary("2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z")
+            fail("Expected ApiException for HTTP 302 redirect")
+        } catch (e: ApiException) {
+            assertEquals(302, e.statusCode)
+            assertFalse(e.isRetryable)
+            assertEquals(0, stealHits.get())
         }
     }
 }

@@ -16,6 +16,9 @@ describe("parsePhpToCentavos", () => {
     expect(parsePhpToCentavos("-505")).toBeNull();
     expect(parsePhpToCentavos("abc")).toBeNull();
     expect(parsePhpToCentavos("")).toBeNull();
+    // Postgres INT4 max is 2,147,483,647 centavos (PHP 21,474,836.47)
+    expect(parsePhpToCentavos("₱21,474,836.47")).toBe(2_147_483_647);
+    expect(parsePhpToCentavos("₱99,999,999.00")).toBeNull();
   });
 });
 

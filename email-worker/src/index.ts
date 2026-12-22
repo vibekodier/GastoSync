@@ -2,10 +2,12 @@ export interface Env {
   BACKEND_URL: string;
   API_KEY: string;
   FORWARD_VERIFICATION_TO?: string;
+  ALLOWED_FORWARDER?: string;
 }
 
 const INGEST_PATH = "/api/ingest/email";
 const REQUEST_TIMEOUT_MS = 25_000;
+const MAX_RAW_EMAIL_BYTES = 1_800_000;
 const GMAIL_FORWARDING_SENDER = "forwarding-noreply@google.com";
 
 function normalizeEmailAddress(raw: string): string {
@@ -13,11 +15,58 @@ function normalizeEmailAddress(raw: string): string {
   return (angleMatch?.[1] ?? raw).trim().toLowerCase();
 }
 
+function hasVerifiedAuth(authResults: string | null): boolean {
+  return /\b(?:spf|dkim)=pass\b/i.test(authResults ?? "");
+}
+
+function hasGoogleDkimPass(authResults: string | null): boolean {
+  return /\bdkim=pass\b[^;]*(?:header\.d=google\.com|header\.i=[^;\s]*@google\.com)\b/i.test(
+    authResults ?? "",
+  );
+}
+
+function isGoogleVerificationEnvelope(rawFrom: string): boolean {
+  const sender = normalizeEmailAddress(rawFrom);
+  return sender === GMAIL_FORWARDING_SENDER || sender.endsWith(".bounces.google.com");
+}
+
 function isGmailForwardingVerification(message: ForwardableEmailMessage): boolean {
   return (
-    normalizeEmailAddress(message.from) === GMAIL_FORWARDING_SENDER ||
-    normalizeEmailAddress(message.headers.get("from") ?? "") === GMAIL_FORWARDING_SENDER
+    normalizeEmailAddress(message.headers.get("from") ?? "") === GMAIL_FORWARDING_SENDER &&
+    isGoogleVerificationEnvelope(message.from) &&
+    hasGoogleDkimPass(message.headers.get("authentication-results"))
   );
+}
+
+function matchesAllowedForwarder(
+  message: ForwardableEmailMessage,
+  allowedForwarder: string,
+): boolean {
+  const allowed = normalizeEmailAddress(allowedForwarder);
+  const atIndex = allowed.lastIndexOf("@");
+  if (atIndex <= 0 || atIndex === allowed.length - 1) {
+    return false;
+  }
+
+  const local = allowed.slice(0, atIndex);
+  const domain = allowed.slice(atIndex + 1);
+
+  const forwardedForHeader = message.headers.get("x-forwarded-for") ?? "";
+  const forwardedTokens = forwardedForHeader
+    .split(/[\s,]+/)
+    .map((token) => normalizeEmailAddress(token))
+    .filter(Boolean);
+  if (forwardedTokens.includes(allowed)) {
+    return true;
+  }
+
+  const envelope = normalizeEmailAddress(message.from);
+  if (envelope === allowed) {
+    return true;
+  }
+
+  // Gmail auto-forwarding rewrites envelope sender as "<local>+caf_=...@<domain>"
+  return envelope.startsWith(`${local}+caf_=`) && envelope.endsWith(`@${domain}`);
 }
 
 function extractOutcome(rawBody: string): string | null {
@@ -51,6 +100,18 @@ export async function handleIncomingEmail(
     return;
   }
 
+  // Require SPF or DKIM pass before forwarding any email to the backend
+  if (!hasVerifiedAuth(message.headers.get("authentication-results"))) {
+    console.warn("Dropping unauthenticated email", { from: message.from });
+    return;
+  }
+
+  const allowedForwarder = env.ALLOWED_FORWARDER?.trim();
+  if (allowedForwarder && !matchesAllowedForwarder(message, allowedForwarder)) {
+    console.warn("Dropping email from unauthorized forwarder", { from: message.from });
+    return;
+  }
+
   const backendUrl = env.BACKEND_URL?.trim();
   const apiKey = env.API_KEY?.trim();
 
@@ -59,8 +120,20 @@ export async function handleIncomingEmail(
   }
 
   const endpoint = `${backendUrl.replace(/\/+$/, "")}${INGEST_PATH}`;
-  // Validate URL shape upfront so misconfigured BACKEND_URL fails with a clear error
-  new URL(endpoint);
+  // Validate URL shape and enforce HTTPS (allow plain HTTP only for local dev)
+  const parsedUrl = new URL(endpoint);
+  const isLocalHttp =
+    parsedUrl.protocol === "http:" &&
+    (parsedUrl.hostname === "localhost" || parsedUrl.hostname === "127.0.0.1");
+  if (parsedUrl.protocol !== "https:" && !isLocalHttp) {
+    throw new Error("BACKEND_URL must use https://");
+  }
+
+  // Check rawSize before buffering message.raw (Cloudflare allows up to 25 MiB vs backend's 2MB limit)
+  if (message.rawSize > MAX_RAW_EMAIL_BYTES) {
+    console.warn("Skipping oversized email", { rawSize: message.rawSize });
+    return;
+  }
 
   const rawEmail = await new Response(message.raw).text();
   if (!rawEmail.trim()) {
@@ -78,6 +151,7 @@ export async function handleIncomingEmail(
       rawEmail,
       receivedAt: new Date().toISOString(),
     }),
+    redirect: "error",
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 

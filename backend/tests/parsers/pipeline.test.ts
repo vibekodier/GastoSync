@@ -113,6 +113,10 @@ describe("parseSmsPipeline", () => {
     const completeJson = vi.fn();
     const sensitiveOrNonExpense = [
       "Your GCash OTP is 987654. Never share your payment OTP with anyone.",
+      "Your payment PIN was requested. Do not share this with anyone.",
+      "Your payment of PHP 500.00 to Store failed. No amount was deducted.",
+      "Your payment of PHP 300.00 was declined by the merchant.",
+      "Please update your payment settings soon.",
       "You have received PHP 1,000.00 from JUAN DELA CRUZ. Ref No. 555666.",
       "Get 10% cashback this weekend with GCash!",
     ];

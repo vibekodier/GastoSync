@@ -9,9 +9,12 @@ import {
 } from "../services/ingestPipeline";
 
 const IngestSmsBodySchema = z.object({
-  rawSms: z.string().refine((value) => value.trim().length > 0, {
-    message: "rawSms must not be empty",
-  }),
+  rawSms: z
+    .string()
+    .max(10_000, "rawSms must not exceed 10,000 characters")
+    .refine((value) => value.trim().length > 0, {
+      message: "rawSms must not be empty",
+    }),
   receivedAt: z.iso.datetime({ offset: true }).optional(),
   idempotencyKey: z.string().trim().min(1).max(255).nullable().optional(),
 });

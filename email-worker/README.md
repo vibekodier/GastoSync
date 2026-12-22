@@ -10,20 +10,22 @@ npm install
 npx wrangler login
 npx wrangler secret put BACKEND_URL
 npx wrangler secret put API_KEY
+npx wrangler secret put ALLOWED_FORWARDER         # recommended: your Gmail address
 npx wrangler secret put FORWARD_VERIFICATION_TO   # temporary: your verified Gmail address
 npx wrangler deploy
 ```
 
-- `BACKEND_URL`: base URL of your backend (e.g. `https://your-app.onrender.com`, no `/api/...` suffix).
+- `BACKEND_URL`: HTTPS base URL of your backend (e.g. `https://your-app.onrender.com`, no `/api/...` suffix). Plain `http://` is rejected except for `localhost` / `127.0.0.1`.
 - `API_KEY`: must match `API_KEY` on the backend.
-- `FORWARD_VERIFICATION_TO`: required only during Step 3 so the worker can forward Google's confirmation email (`forwarding-noreply@google.com`) to your inbox.
+- `ALLOWED_FORWARDER`: recommended; your Gmail address so the worker only accepts auto-forwarded mail from you (via `X-Forwarded-For` or Gmail's SRS envelope).
+- `FORWARD_VERIFICATION_TO`: required only during Step 3 so the worker can forward Google's DKIM-verified confirmation email (`forwarding-noreply@google.com`) to your inbox.
 
 ## 2. Configure Cloudflare Email Routing
 
 1. In Cloudflare Dashboard → your domain → **Email** → **Email Routing**.
 2. Under **Destination addresses**, add and verify the Gmail address you set as `FORWARD_VERIFICATION_TO` (required before `message.forward()` will succeed).
 3. Under **Routing rules** → **Create address**:
-   - **Custom address**: e.g. `expenses@yourdomain.com`
+   - **Custom address**: use a hard-to-guess local-part (e.g. `exp-7f3k9m2q@yourdomain.com`)
    - **Action**: **Send to a Worker** → select `expense-tracker-email-worker`
 
 ## 3. Add & Verify Gmail Auto-Forwarding
