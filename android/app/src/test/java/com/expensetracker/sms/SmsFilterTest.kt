@@ -1,0 +1,77 @@
+package com.expensetracker.sms
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SmsFilterTest {
+    private val realGcashPayment =
+        "Your payment of 505 pesos to TikTok repayment has been successfully processed on 11-22-26 09:21:03 AM. Ref no. 012XXXXX."
+
+    @Test
+    fun allowsRealGcashPaymentFromKnownSenders() {
+        assertTrue(SmsFilter.shouldUploadSms("GCash", realGcashPayment))
+        assertTrue(SmsFilter.shouldUploadSms(" gcash ", realGcashPayment))
+        assertTrue(SmsFilter.shouldUploadSms("2882", realGcashPayment))
+    }
+
+    @Test
+    fun rejectsNonGcashSenders() {
+        assertFalse(SmsFilter.shouldUploadSms("+639171234567", realGcashPayment))
+        assertFalse(SmsFilter.shouldUploadSms("BDO", realGcashPayment))
+        assertFalse(SmsFilter.shouldUploadSms(null, realGcashPayment))
+    }
+
+    @Test
+    fun rejectsSensitiveOrNonExpenseMessages() {
+        val blocked = listOf(
+            "Your OTP for payment is 123456. Never share it.",
+            "Your One-Time PIN for payment is 999999.",
+            "Your MPIN was used for a payment.",
+            "Authentication code for your GCash payment: 445566.",
+            "Verification code for GCash payment: 112233.",
+            "You have received 500 pesos from Juan Dela Cruz.",
+            "Enjoy cashback promos this weekend!",
+            "   ",
+        )
+        for (body in blocked) {
+            assertFalse("Expected blocked: $body", SmsFilter.shouldUploadSms("GCash", body))
+        }
+        assertFalse(SmsFilter.shouldUploadSms("GCash", null))
+    }
+
+    @Test
+    fun allowsAlternatePaymentWordingWithoutRefNoAndBuildsSha256Key() {
+        val altSms = "You paid PHP 120.00 to Jollibee using GCash."
+        assertTrue(SmsFilter.shouldUploadSms("GCash", altSms))
+        assertNull(SmsFilter.extractRefNo(altSms))
+
+        val key1 = SmsFilter.buildIdempotencyKey(altSms, 1_700_000_000_000L)
+        val key1Repeat = SmsFilter.buildIdempotencyKey(altSms, 1_700_000_000_000L)
+        val keyDifferentTime = SmsFilter.buildIdempotencyKey(altSms, 1_700_000_001_000L)
+        val keyDifferentBody = SmsFilter.buildIdempotencyKey("$altSms Extra", 1_700_000_000_000L)
+
+        assertTrue(key1.matches(Regex("^sms_gcash_sha256_[0-9a-f]{64}$")))
+        assertEquals(key1, key1Repeat)
+        assertNotEquals(key1, keyDifferentTime)
+        assertNotEquals(key1, keyDifferentBody)
+    }
+
+    @Test
+    fun buildsRefNoIdempotencyKeyIgnoringTimestampAndCase() {
+        val sms = "Your payment of 505 pesos to TikTok has been processed. Ref no. 012abC."
+        val keyA = SmsFilter.buildIdempotencyKey(sms, 1_000L)
+        val keyB = SmsFilter.buildIdempotencyKey(sms, 9_999_999L)
+
+        assertEquals("sms_gcash_ref_012ABC", keyA)
+        assertEquals(keyA, keyB)
+    }
+
+    @Test
+    fun formatsIsoUtcTimestamp() {
+        assertEquals("1970-01-01T00:00:00Z", SmsFilter.formatIsoUtc(0L))
+    }
+}

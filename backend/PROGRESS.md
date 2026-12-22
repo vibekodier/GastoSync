@@ -31,7 +31,7 @@
   - [x] Part 2: Gmail forwarding verification handler (`FORWARD_VERIFICATION_TO` + `forwarding-noreply@google.com`), 9 passing Vitest tests, and `email-worker/README.md` setup guide (Cloudflare Email Routing, Gmail verification, and receipt filter)
 - [ ] **Task 6: Kotlin Android APK (`SmsReceiver`, `WorkManager`, 2-screen Compose UI)**
   - [x] Part 1: Android Gradle Kotlin DSL scaffold (`android/`), version catalog (`libs.versions.toml`), `AndroidManifest.xml` (`INTERNET`, `ACCESS_NETWORK_STATE`, `RECEIVE_SMS`), optional `local.properties` → `BuildConfig`, minimal `MainActivity.kt` (compile/sync pending Android SDK + Gradle installation)
-  - [ ] Part 2: SMS pre-filter, idempotency helper, HTTP API client + JUnit tests
+  - [x] Part 2: SMS pre-filter (`SmsFilter.kt`), idempotency key helper, DTOs/JSON parsers (`ApiModels.kt`), OkHttp API client (`ExpenseTrackerApiClient.kt`), and JUnit 4 unit tests (`SmsFilterTest.kt`, `ExpenseTrackerApiClientTest.kt`) — test execution pending Android SDK + Gradle installation
   - [ ] Part 3: `SmsReceiver`, `WorkManager` retry queue, runtime permission & config storage
   - [ ] Part 4: 2-screen Jetpack Compose UI (Pending Review & History/Summary)
 - [ ] **Task 7: Docker Compose (local) & $0 Cloud Deploy (Neon + Render)**
