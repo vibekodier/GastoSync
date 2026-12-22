@@ -1,0 +1,15 @@
+node_modules/
+dist/
+src/generated/
+tests/
+skills/
+.env
+.env.*
+!.env.example
+*.eml
+AGENTS.md
+PROGRESS.md
+.git/
+.gitignore
+Dockerfile
+.dockerignore
