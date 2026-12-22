@@ -1,0 +1,80 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum EventSource {
+  SMS_GCASH
+  GMAIL_SHOPEE
+  GMAIL_LAZADA
+  GMAIL_TIKTOK
+}
+
+enum RawEventStatus {
+  PENDING
+  PARSED
+  IGNORED
+  FAILED
+}
+
+enum ReviewStatus {
+  PENDING_REVIEW
+  CONFIRMED
+  DISMISSED
+}
+
+model RawEvent {
+  id             Int            @id @default(autoincrement())
+  source         EventSource
+  idempotencyKey String         @unique
+  externalRef    String?
+  rawPayload     String
+  receivedAt     DateTime
+  status         RawEventStatus @default(PENDING)
+  errorReason    String?
+
+  paymentTransaction Transaction? @relation("PaymentEvent")
+  receiptTransaction Transaction? @relation("ReceiptEvent")
+
+  @@unique([source, externalRef])
+  @@map("raw_events")
+}
+
+model Transaction {
+  id             Int          @id @default(autoincrement())
+  amountCentavos Int
+  merchant       String
+  category       String       @default("Uncategorized")
+  paymentMethod  String?
+  occurredAt     DateTime
+  reviewStatus   ReviewStatus @default(PENDING_REVIEW)
+
+  paymentEventId Int?      @unique
+  paymentEvent   RawEvent? @relation("PaymentEvent", fields: [paymentEventId], references: [id])
+
+  receiptEventId Int?      @unique
+  receiptEvent   RawEvent? @relation("ReceiptEvent", fields: [receiptEventId], references: [id])
+
+  items TransactionItem[]
+
+  @@index([occurredAt])
+  @@index([reviewStatus])
+  @@index([amountCentavos, occurredAt])
+  @@map("transactions")
+}
+
+model TransactionItem {
+  id            Int         @id @default(autoincrement())
+  transactionId Int
+  transaction   Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  name          String
+  quantity      Int         @default(1)
+  priceCentavos Int
+  category      String?
+
+  @@map("transaction_items")
+}

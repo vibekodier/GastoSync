@@ -1,0 +1,32 @@
+# Personal Expense Tracker — Progress & Decisions
+
+## Goal & Stack ($0 Budget)
+- **Backend (build first):** Node.js, TypeScript, Express 5, Prisma 7, PostgreSQL (Neon/Supabase free), Zod 4, Vitest.
+- **Mobile (build after backend):** Pure Kotlin + Jetpack Compose sideloaded APK (`RECEIVE_SMS` BroadcastReceiver + `WorkManager` retry queue + 2-screen UI: Pending Review & History/Summary).
+- **Email Ingestion ($0):** Gmail filter auto-forwarding → Cloudflare Email Worker → `POST /api/ingest/email`.
+
+## Verified Real-Data Rules (Do Not Break)
+- **GCash SMS (`SMS_GCASH`):** Format `"Your payment of 505 pesos to TikTok repayment has been successfully processed on 11-22-26 09:21:03 AM. Ref no. 012XXXXX."` — uses `pesos` (NO `₱`/`PHP`), has `Ref no.` as `externalRef`.
+- **Shopee (`GMAIL_SHOPEE`, `info@mail.shopee.ph`):** `quoted-printable` HTML. Subject allowlist ONLY: `Your order #<ID> has been delivered` (and optionally `Your payment has been confirmed`). Ignore `Have you received`, `want to hear from you`, security emails. Dedup by Order ID. Contains `Shopee Voucher Discount` (do NOT block word `voucher`).
+- **Lazada (`GMAIL_LAZADA`, `noreply@support.lazada.com.ph`):** `quoted-printable` HTML. Subject allowlist: `Order Being Processed #<ID>`. Has `Paid by: Cash On Delivery` / payment method. **Stop parsing before `"Don't Forget To Buy These"`** (embedded product ads).
+- **TikTok Shop (`GMAIL_TIKTOK`, `no-reply@shop.tiktok.com`):** 8bit UTF-8 HTML. Subject allowlist: `Your order is confirmed!`. Has `Order ID`, items, subtotal, delivery, total. No payment method shown.
+- **Money & Dedup:** Always store integer `amountCentavos` = final **Total Paid** (not sum of item prices). Dedup via `raw_events.idempotencyKey` (retries) AND `@@unique([source, externalRef])` (multiple emails per order). Link GCash SMS + shopping email on the same `Transaction` via `paymentEventId` + `receiptEventId`.
+
+## Task Checklist
+- [x] **Task 1: Project & Database Setup**
+  - [x] Part 1: Write slim `prisma/schema.prisma` (`RawEvent`, `Transaction`, `TransactionItem`)
+  - [x] Part 2: Create `package.json`, `tsconfig.json`, `prisma.config.ts`, `.env.example`, `.gitignore` (next: `npm install` + `npx prisma validate` in new workspace)
+- [x] **Task 2: 3-Tier Parsing Pipeline (Pure Functions + Vitest unit tests)**
+  - [x] MIME/HTML decoder + Tier 1 subject/sender allowlist gatekeeper
+  - [x] Tier 2 regex/HTML parsers (`gcash`, `shopee`, `lazada`, `tiktok`) + Zod output schema
+  - [x] Tier 3 LLM fallback (strict Zod validation)
+- [x] **Task 3: Deduplication & Cross-Channel Reconciliation Service**
+  - [x] Part 1: Prisma 7 `pg` adapter DB client + `RawEvent` idempotent ingestion/deduplication + Vitest tests
+  - [x] Part 2: `Transaction` / `TransactionItem` persistence + cross-channel GCash SMS ↔ shopping email reconciliation + end-to-end `ingestSms` / `ingestEmail` pipeline
+- [x] **Task 4: Express API (`POST /api/ingest/sms`, `/api/ingest/email`, `GET/PATCH /api/transactions`, `GET /api/summary`) + `x-api-key` auth**
+  - [x] Part 1: Express app factory (`src/app.ts`), `x-api-key` auth middleware (`src/middleware/auth.ts`), `POST /api/ingest/sms` & `POST /api/ingest/email` with Zod validation (`src/routes/ingest.ts`), Supertest/Vitest tests (72 passing tests total)
+  - [x] Part 2: `GET/PATCH /api/transactions`, `GET /api/summary`, public `GET /health`, `src/server.ts` entrypoint (env validation + graceful shutdown), Supertest/Vitest tests (84 passing tests total)
+- [ ] **Task 5: Cloudflare Email Worker + Gmail Auto-Forward Setup**
+  - [x] Part 1: Cloudflare Email Worker scaffold (`email-worker/`) + `email()` handler forwarding raw `.eml` to `POST /api/ingest/email` with `x-api-key` + `tsc --noEmit`, 6 passing Vitest tests, and `wrangler deploy --dry-run` bundle check
+- [ ] **Task 6: Kotlin Android APK (`SmsReceiver`, `WorkManager`, 2-screen Compose UI)**
+- [ ] **Task 7: Docker Compose (local) & $0 Cloud Deploy (Neon + Render)**
