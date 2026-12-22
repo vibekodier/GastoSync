@@ -5,3 +5,6 @@ compatibility_date = "2026-01-01"
 # Configure secrets before deploying (never commit real values):
 #   npx wrangler secret put BACKEND_URL
 #   npx wrangler secret put API_KEY
+#
+# Optional (only while verifying Gmail auto-forwarding; delete after confirming):
+#   npx wrangler secret put FORWARD_VERIFICATION_TO

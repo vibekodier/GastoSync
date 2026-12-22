@@ -12,7 +12,15 @@ const SAMPLE_EML = [
   "<div>Order ID: 576899112233</div><div>Total ₱505.00</div>",
 ].join("\r\n");
 
-function createMockEmailMessage(rawEml: string): ForwardableEmailMessage {
+interface MockEmailOverrides {
+  from?: string;
+  headers?: Headers;
+}
+
+function createMockEmailMessage(
+  rawEml: string,
+  overrides?: MockEmailOverrides,
+): ForwardableEmailMessage {
   const bytes = new TextEncoder().encode(rawEml);
   const raw = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -24,12 +32,14 @@ function createMockEmailMessage(rawEml: string): ForwardableEmailMessage {
   });
 
   return {
-    from: "no-reply@shop.tiktok.com",
+    from: overrides?.from ?? "no-reply@shop.tiktok.com",
     to: "expenses@example.com",
-    headers: new Headers({
-      from: "TikTok Shop <no-reply@shop.tiktok.com>",
-      subject: "Your order is confirmed!",
-    }),
+    headers:
+      overrides?.headers ??
+      new Headers({
+        from: "TikTok Shop <no-reply@shop.tiktok.com>",
+        subject: "Your order is confirmed!",
+      }),
     raw,
     rawSize: bytes.byteLength,
     canBeForwarded: true,
@@ -170,5 +180,81 @@ describe("Cloudflare Email Worker", () => {
     ).rejects.toThrow("Missing required worker secrets");
 
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("forwards Gmail forwarding verification emails to FORWARD_VERIFICATION_TO without calling backend", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const verificationEml = [
+      "From: Gmail Team <forwarding-noreply@google.com>",
+      "To: expenses@example.com",
+      "Subject: Gmail Forwarding Confirmation - Receive Mail from me@gmail.com",
+      "",
+      "Please click the link to confirm forwarding.",
+    ].join("\r\n");
+
+    const message = createMockEmailMessage(verificationEml, {
+      from: "3abc@gaia.bounces.google.com",
+      headers: new Headers({
+        from: "Gmail Team <forwarding-noreply@google.com>",
+        subject: "Gmail Forwarding Confirmation - Receive Mail from me@gmail.com",
+      }),
+    });
+
+    await worker.email!(
+      message,
+      { BACKEND_URL: "", API_KEY: "", FORWARD_VERIFICATION_TO: "  owner@gmail.com  " },
+      MOCK_CTX,
+    );
+
+    expect(message.forward).toHaveBeenCalledTimes(1);
+    expect(message.forward).toHaveBeenCalledWith("owner@gmail.com");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("ignores Gmail forwarding verification emails when FORWARD_VERIFICATION_TO is unset", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const message = createMockEmailMessage("Confirm forwarding", {
+      from: "forwarding-noreply@google.com",
+      headers: new Headers({
+        from: "Gmail Team <forwarding-noreply@google.com>",
+        subject: "Gmail Forwarding Confirmation",
+      }),
+    });
+
+    await expect(worker.email!(message, TEST_ENV, MOCK_CTX)).resolves.toBeUndefined();
+
+    expect(message.forward).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("forwards Gmail auto-forwarded receipt emails with SRS envelope to POST /api/ingest/email", async () => {
+    const fetchMock = vi.fn(async () => {
+      return new Response(JSON.stringify({ outcome: "CREATED", tier: 2 }), {
+        status: 201,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const message = createMockEmailMessage(SAMPLE_EML, {
+      from: "me+caf_=expenses=example.com@gmail.com",
+      headers: new Headers({
+        from: "TikTok Shop <no-reply@shop.tiktok.com>",
+        subject: "Your order is confirmed!",
+      }),
+    });
+
+    await worker.email!(message, TEST_ENV, MOCK_CTX);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(message.forward).not.toHaveBeenCalled();
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://expense-api.example.com/api/ingest/email");
+    const payload = JSON.parse(init.body as string) as { rawEmail: string };
+    expect(payload.rawEmail).toBe(SAMPLE_EML);
   });
 });

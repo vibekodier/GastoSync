@@ -1,0 +1,67 @@
+# Expense Tracker — Cloudflare Email Worker
+
+Receives raw `.eml` emails from Cloudflare Email Routing (auto-forwarded by Gmail) and `POST`s them to the backend `POST /api/ingest/email` endpoint with `x-api-key`.
+
+## 1. Deploy the Worker & Set Secrets
+
+```bash
+cd email-worker
+npm install
+npx wrangler login
+npx wrangler secret put BACKEND_URL
+npx wrangler secret put API_KEY
+npx wrangler secret put FORWARD_VERIFICATION_TO   # temporary: your verified Gmail address
+npx wrangler deploy
+```
+
+- `BACKEND_URL`: base URL of your backend (e.g. `https://your-app.onrender.com`, no `/api/...` suffix).
+- `API_KEY`: must match `API_KEY` on the backend.
+- `FORWARD_VERIFICATION_TO`: required only during Step 3 so the worker can forward Google's confirmation email (`forwarding-noreply@google.com`) to your inbox.
+
+## 2. Configure Cloudflare Email Routing
+
+1. In Cloudflare Dashboard → your domain → **Email** → **Email Routing**.
+2. Under **Destination addresses**, add and verify the Gmail address you set as `FORWARD_VERIFICATION_TO` (required before `message.forward()` will succeed).
+3. Under **Routing rules** → **Create address**:
+   - **Custom address**: e.g. `expenses@yourdomain.com`
+   - **Action**: **Send to a Worker** → select `expense-tracker-email-worker`
+
+## 3. Add & Verify Gmail Auto-Forwarding
+
+1. Gmail → **Settings** → **See all settings** → **Forwarding and POP/IMAP** → **Add a forwarding address**.
+2. Enter `expenses@yourdomain.com` and confirm.
+3. Wait for Google's confirmation email (forwarded to your inbox by the worker) and click the confirmation link (or enter the confirmation code).
+4. Leave **"Disable forwarding"** selected globally so only your filter below forwards emails.
+5. Delete the temporary worker secret:
+
+```bash
+npx wrangler secret delete FORWARD_VERIFICATION_TO
+```
+
+## 4. Create the Gmail Filter
+
+Gmail → **Settings** → **Filters and Blocked Addresses** → **Create a new filter** → paste into **Has the words**:
+
+```text
+(from:info@mail.shopee.ph subject:("Your order" "has been delivered" OR "Your payment has been confirmed")) OR (from:noreply@support.lazada.com.ph subject:"Order Being Processed") OR (from:no-reply@shop.tiktok.com subject:"Your order is confirmed!")
+```
+
+Click **Create filter** → check **Forward it to:** `expenses@yourdomain.com`.
+
+> Do **not** use manual **Fwd:** — Gmail rewrites the `From` header and body when manually forwarding, which breaks the backend's Tier 1 sender/subject allowlist. Auto-forward filters preserve the original headers and MIME body.
+
+## 5. Local Testing
+
+Copy `.dev.vars.example` to `.dev.vars`, fill in local values, and run:
+
+```bash
+npm run dev
+```
+
+In another terminal, simulate an incoming email against Wrangler's local email handler:
+
+```bash
+curl -X POST "http://127.0.0.1:8787/cdn-cgi/handler/email?from=no-reply@shop.tiktok.com&to=expenses@example.com" \
+  -H "Content-Type: text/plain" \
+  --data-binary @sample.eml
+```

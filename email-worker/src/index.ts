@@ -1,10 +1,24 @@
 export interface Env {
   BACKEND_URL: string;
   API_KEY: string;
+  FORWARD_VERIFICATION_TO?: string;
 }
 
 const INGEST_PATH = "/api/ingest/email";
 const REQUEST_TIMEOUT_MS = 25_000;
+const GMAIL_FORWARDING_SENDER = "forwarding-noreply@google.com";
+
+function normalizeEmailAddress(raw: string): string {
+  const angleMatch = raw.match(/<([^>]+)>/);
+  return (angleMatch?.[1] ?? raw).trim().toLowerCase();
+}
+
+function isGmailForwardingVerification(message: ForwardableEmailMessage): boolean {
+  return (
+    normalizeEmailAddress(message.from) === GMAIL_FORWARDING_SENDER ||
+    normalizeEmailAddress(message.headers.get("from") ?? "") === GMAIL_FORWARDING_SENDER
+  );
+}
 
 function extractOutcome(rawBody: string): string | null {
   try {
@@ -20,6 +34,23 @@ export async function handleIncomingEmail(
   env: Env,
   fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
+  // Handle Gmail auto-forward confirmation before requiring backend secrets
+  if (isGmailForwardingVerification(message)) {
+    const forwardTo = env.FORWARD_VERIFICATION_TO?.trim();
+    if (!forwardTo) {
+      console.warn(
+        "Received Gmail forwarding verification email but FORWARD_VERIFICATION_TO is not set",
+      );
+      return;
+    }
+
+    await message.forward(forwardTo);
+    console.log("Forwarded Gmail verification email", {
+      action: "forwarded_gmail_verification",
+    });
+    return;
+  }
+
   const backendUrl = env.BACKEND_URL?.trim();
   const apiKey = env.API_KEY?.trim();
 

@@ -26,7 +26,8 @@
 - [x] **Task 4: Express API (`POST /api/ingest/sms`, `/api/ingest/email`, `GET/PATCH /api/transactions`, `GET /api/summary`) + `x-api-key` auth**
   - [x] Part 1: Express app factory (`src/app.ts`), `x-api-key` auth middleware (`src/middleware/auth.ts`), `POST /api/ingest/sms` & `POST /api/ingest/email` with Zod validation (`src/routes/ingest.ts`), Supertest/Vitest tests (72 passing tests total)
   - [x] Part 2: `GET/PATCH /api/transactions`, `GET /api/summary`, public `GET /health`, `src/server.ts` entrypoint (env validation + graceful shutdown), Supertest/Vitest tests (84 passing tests total)
-- [ ] **Task 5: Cloudflare Email Worker + Gmail Auto-Forward Setup**
+- [x] **Task 5: Cloudflare Email Worker + Gmail Auto-Forward Setup**
   - [x] Part 1: Cloudflare Email Worker scaffold (`email-worker/`) + `email()` handler forwarding raw `.eml` to `POST /api/ingest/email` with `x-api-key` + `tsc --noEmit`, 6 passing Vitest tests, and `wrangler deploy --dry-run` bundle check
+  - [x] Part 2: Gmail forwarding verification handler (`FORWARD_VERIFICATION_TO` + `forwarding-noreply@google.com`), 9 passing Vitest tests, and `email-worker/README.md` setup guide (Cloudflare Email Routing, Gmail verification, and receipt filter)
 - [ ] **Task 6: Kotlin Android APK (`SmsReceiver`, `WorkManager`, 2-screen Compose UI)**
 - [ ] **Task 7: Docker Compose (local) & $0 Cloud Deploy (Neon + Render)**

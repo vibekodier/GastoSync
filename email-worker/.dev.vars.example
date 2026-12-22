@@ -1,2 +1,5 @@
 BACKEND_URL="http://localhost:3000"
 API_KEY="change-me-to-a-long-random-secret"
+
+# Temporary: only needed while confirming Gmail auto-forwarding
+# FORWARD_VERIFICATION_TO="you@gmail.com"
