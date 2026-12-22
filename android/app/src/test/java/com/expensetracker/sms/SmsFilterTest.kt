@@ -74,4 +74,33 @@ class SmsFilterTest {
     fun formatsIsoUtcTimestamp() {
         assertEquals("1970-01-01T00:00:00Z", SmsFilter.formatIsoUtc(0L))
     }
+
+    @Test
+    fun assembleSmsPartsConcatenatesMultipartGcashSmsAndKeepsEarliestTimestamp() {
+        val parts = listOf(
+            SmsPart("GCash", "Your payment of 505 pesos to TikTok repayment ", 2_000L),
+            SmsPart("gcash", "has been successfully processed on 11-22-26 09:21:03 AM. Ref no. 012XYZ.", 1_500L),
+        )
+
+        val assembled = SmsFilter.assembleSmsParts(parts)
+        assertEquals(1, assembled.size)
+        assertEquals("GCash", assembled.first().sender)
+        assertEquals(1_500L, assembled.first().timestampMillis)
+        assertTrue(SmsFilter.shouldUploadSms(assembled.first().sender, assembled.first().body))
+        assertEquals("012XYZ", SmsFilter.extractRefNo(assembled.first().body))
+    }
+
+    @Test
+    fun assembleSmsPartsSeparatesDifferentSendersAndSkipsBlankBodies() {
+        val parts = listOf(
+            SmsPart("GCash", "You paid 100 pesos to Store A.", 1_000L),
+            SmsPart("BDO", "Payment alert", 1_100L),
+            SmsPart("2882", "   ", 1_200L),
+        )
+
+        val assembled = SmsFilter.assembleSmsParts(parts)
+        assertEquals(2, assembled.size)
+        assertEquals("GCash", assembled[0].sender)
+        assertEquals("BDO", assembled[1].sender)
+    }
 }

@@ -32,6 +32,6 @@
 - [ ] **Task 6: Kotlin Android APK (`SmsReceiver`, `WorkManager`, 2-screen Compose UI)**
   - [x] Part 1: Android Gradle Kotlin DSL scaffold (`android/`), version catalog (`libs.versions.toml`), `AndroidManifest.xml` (`INTERNET`, `ACCESS_NETWORK_STATE`, `RECEIVE_SMS`), optional `local.properties` → `BuildConfig`, minimal `MainActivity.kt`, Gradle `9.3.1` wrapper (`gradlew`, `gradlew.bat`, `gradle-wrapper.jar`)
   - [x] Part 2: SMS pre-filter (`SmsFilter.kt`), idempotency key helper, DTOs/JSON parsers (`ApiModels.kt`), OkHttp API client (`ExpenseTrackerApiClient.kt`), and JUnit 4 unit tests (11/11 passing; `assembleDebug` builds `app-debug.apk`)
-  - [ ] Part 3: `SmsReceiver`, `WorkManager` retry queue, runtime permission & config storage
+  - [x] Part 3: `AppConfig.kt` (`SharedPreferences` + `BuildConfig` defaults), multipart SMS reassembly in `SmsFilter.kt`, `SmsUploadWorker.kt` (`WorkManager` exponential backoff retry queue), `SmsReceiver.kt` (`BROADCAST_SMS`-guarded), runtime `RECEIVE_SMS` permission + config form in `MainActivity.kt`, and unit tests (`SmsFilterTest.kt`, `SmsUploadWorkerTest.kt`)
   - [ ] Part 4: 2-screen Jetpack Compose UI (Pending Review & History/Summary)
 - [ ] **Task 7: Docker Compose (local) & $0 Cloud Deploy (Neon + Render)**

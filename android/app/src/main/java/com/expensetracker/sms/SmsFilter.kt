@@ -3,6 +3,18 @@ package com.expensetracker.sms
 import java.security.MessageDigest
 import java.time.Instant
 
+data class SmsPart(
+    val sender: String?,
+    val body: String,
+    val timestampMillis: Long,
+)
+
+data class AssembledSms(
+    val sender: String?,
+    val body: String,
+    val timestampMillis: Long,
+)
+
 /**
  * Mirrors backend/src/parsers/pipeline.ts and gcash.ts so OTPs, MPIN alerts,
  * incoming transfers, and non-GCash messages are never queued for upload.
@@ -24,6 +36,26 @@ object SmsFilter {
         """Ref(?:\s*no\.?|\s*#)\s*([A-Za-z0-9]+)""",
         RegexOption.IGNORE_CASE,
     )
+
+    fun assembleSmsParts(parts: List<SmsPart>): List<AssembledSms> {
+        val grouped = LinkedHashMap<String, MutableList<SmsPart>>()
+        for (part in parts) {
+            val key = part.sender?.trim()?.lowercase().orEmpty()
+            grouped.getOrPut(key) { mutableListOf() }.add(part)
+        }
+        return grouped.values.mapNotNull { group ->
+            val combinedBody = group.joinToString(separator = "") { it.body }
+            if (combinedBody.isBlank()) {
+                null
+            } else {
+                AssembledSms(
+                    sender = group.firstOrNull { it.sender != null }?.sender,
+                    body = combinedBody,
+                    timestampMillis = group.minOf { it.timestampMillis },
+                )
+            }
+        }
+    }
 
     fun isGcashSender(sender: String?): Boolean {
         val normalized = sender?.trim() ?: return false
