@@ -29,9 +29,9 @@
 - [x] **Task 5: Cloudflare Email Worker + Gmail Auto-Forward Setup**
   - [x] Part 1: Cloudflare Email Worker scaffold (`email-worker/`) + `email()` handler forwarding raw `.eml` to `POST /api/ingest/email` with `x-api-key` + `tsc --noEmit`, 6 passing Vitest tests, and `wrangler deploy --dry-run` bundle check
   - [x] Part 2: Gmail forwarding verification handler (`FORWARD_VERIFICATION_TO` + `forwarding-noreply@google.com`), 9 passing Vitest tests, and `email-worker/README.md` setup guide (Cloudflare Email Routing, Gmail verification, and receipt filter)
-- [ ] **Task 6: Kotlin Android APK (`SmsReceiver`, `WorkManager`, 2-screen Compose UI)**
+- [x] **Task 6: Kotlin Android APK (`SmsReceiver`, `WorkManager`, 2-screen Compose UI)**
   - [x] Part 1: Android Gradle Kotlin DSL scaffold (`android/`), version catalog (`libs.versions.toml`), `AndroidManifest.xml` (`INTERNET`, `ACCESS_NETWORK_STATE`, `RECEIVE_SMS`), optional `local.properties` → `BuildConfig`, minimal `MainActivity.kt`, Gradle `9.3.1` wrapper (`gradlew`, `gradlew.bat`, `gradle-wrapper.jar`)
   - [x] Part 2: SMS pre-filter (`SmsFilter.kt`), idempotency key helper, DTOs/JSON parsers (`ApiModels.kt`), OkHttp API client (`ExpenseTrackerApiClient.kt`), and JUnit 4 unit tests (11/11 passing; `assembleDebug` builds `app-debug.apk`)
   - [x] Part 3: `AppConfig.kt` (`SharedPreferences` + `BuildConfig` defaults), multipart SMS reassembly in `SmsFilter.kt`, `SmsUploadWorker.kt` (`WorkManager` exponential backoff retry queue), `SmsReceiver.kt` (`BROADCAST_SMS`-guarded), runtime `RECEIVE_SMS` permission + config form in `MainActivity.kt`, and unit tests (`SmsFilterTest.kt`, `SmsUploadWorkerTest.kt`)
-  - [ ] Part 4: 2-screen Jetpack Compose UI (Pending Review & History/Summary)
+  - [x] Part 4: 2-screen Jetpack Compose UI (`Formatters.kt`, `ExpenseTrackerViewModel.kt`, `ExpenseTrackerApp.kt`, updated `MainActivity.kt`, `FormattersTest.kt`) — Pending Review (Confirm/Edit/Dismiss + line items + pagination), History & Summary (This/Last Month, category breakdown, pagination), Settings dialog (`OutlinedSecureTextField`), and SMS permission banner (18/18 Android unit tests passing; `app-debug.apk` built)
 - [ ] **Task 7: Docker Compose (local) & $0 Cloud Deploy (Neon + Render)**
