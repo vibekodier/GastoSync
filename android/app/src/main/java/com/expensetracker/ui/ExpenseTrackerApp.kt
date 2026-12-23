@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -832,50 +833,60 @@ private fun LogScreen(
                         color = PaperMuted,
                         letterSpacing = 1.sp,
                     )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Text(
-                            text = "₱",
-                            fontSize = 30.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Terracotta,
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        BasicTextField(
-                            value = amountText,
-                            onValueChange = {
-                                amountText = it
-                                validationError = null
-                            },
-                            singleLine = true,
-                            cursorBrush = SolidColor(Terracotta),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            textStyle = TextStyle(
-                                fontSize = 36.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = PaperInk,
-                                textAlign = TextAlign.Center,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            modifier = Modifier.width(180.dp),
-                            decorationBox = { innerTextField ->
-                                Box(contentAlignment = Alignment.Center) {
+                    val amountTextStyle = TextStyle(
+                        fontSize = 36.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PaperInk,
+                        textAlign = TextAlign.Start,
+                        fontFeatureSettings = "tnum",
+                    )
+                    BasicTextField(
+                        value = amountText,
+                        onValueChange = {
+                            amountText = it
+                            validationError = null
+                        },
+                        singleLine = true,
+                        cursorBrush = SolidColor(Terracotta),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        textStyle = amountTextStyle,
+                        modifier = Modifier.fillMaxWidth(),
+                        decorationBox = { innerTextField ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Text(
+                                    text = "₱",
+                                    fontSize = 30.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Terracotta,
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Box(
+                                    modifier = Modifier.weight(1f, fill = false),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
                                     if (amountText.isEmpty()) {
                                         Text(
                                             text = "0.00",
-                                            fontSize = 36.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = PaperMuted,
-                                            style = TabularStyle,
+                                            style = amountTextStyle.copy(color = PaperMuted),
                                         )
                                     }
-                                    innerTextField()
+                                    // Keep minWidth >= cursor width so the empty-field cursor is never clipped.
+                                    Box(
+                                        modifier = Modifier.widthIn(min = 4.dp),
+                                        propagateMinConstraints = true,
+                                    ) {
+                                        innerTextField()
+                                    }
                                 }
-                            },
-                        )
-                    }
+                            }
+                        },
+                    )
                     Text(
                         text = "Cash, offline, or uncaptured purchase",
                         style = MaterialTheme.typography.bodySmall,
