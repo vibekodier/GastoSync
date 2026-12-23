@@ -31,9 +31,10 @@ class SmsUploadWorker(
             return Result.failure()
         }
 
-        val config = AppConfig.read(applicationContext)
+        val config = AppConfig.read()
         if (!config.isConfigured) {
-            return if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
+            // A build missing BuildConfig credentials will not succeed on retry.
+            return Result.failure()
         }
 
         val client = try {

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -26,7 +25,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -45,7 +43,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.expensetracker.R
-import com.expensetracker.data.BackendConfig
 import com.expensetracker.data.ReviewStatus
 import com.expensetracker.data.SummaryDto
 import com.expensetracker.data.TransactionDto
@@ -58,9 +55,6 @@ fun ExpenseTrackerApp(
     onRequestSmsPermission: () -> Unit,
     onSelectTab: (AppTab) -> Unit,
     onRefresh: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onCloseSettings: () -> Unit,
-    onSaveConfig: (backendUrl: String, apiKey: String) -> String?,
     onClearError: () -> Unit,
     onConfirm: (TransactionDto) -> Unit,
     onDismiss: (TransactionDto) -> Unit,
@@ -75,7 +69,6 @@ fun ExpenseTrackerApp(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
                     TextButton(onClick = onRefresh) { Text("Refresh") }
-                    TextButton(onClick = onOpenSettings) { Text("Settings") }
                 },
             )
         },
@@ -112,9 +105,7 @@ fun ExpenseTrackerApp(
             }
             if (!uiState.config.isConfigured) {
                 StatusBanner(
-                    text = "Set Backend URL & API Key to sync",
-                    actionLabel = "Configure",
-                    onAction = onOpenSettings,
+                    text = "Missing BACKEND_URL or API_KEY in android/local.properties — rebuild APK",
                 )
             }
             uiState.errorMessage?.let { message ->
@@ -150,21 +141,13 @@ fun ExpenseTrackerApp(
             }
         }
     }
-
-    if (uiState.showSettings) {
-        SettingsDialog(
-            config = uiState.config,
-            onDismiss = onCloseSettings,
-            onSave = onSaveConfig,
-        )
-    }
 }
 
 @Composable
 private fun StatusBanner(
     text: String,
-    actionLabel: String,
-    onAction: () -> Unit,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
     isError: Boolean = false,
 ) {
     val containerColor = if (isError) {
@@ -196,9 +179,11 @@ private fun StatusBanner(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            TextButton(onClick = onAction) {
-                Text(actionLabel)
+            if (actionLabel != null && onAction != null) {
+                Spacer(modifier = Modifier.width(8.dp))
+                TextButton(onClick = onAction) {
+                    Text(actionLabel)
+                }
             }
         }
     }
@@ -600,56 +585,4 @@ private fun HistoryTransactionCard(tx: TransactionDto) {
             }
         }
     }
-}
-
-@Composable
-private fun SettingsDialog(
-    config: BackendConfig,
-    onDismiss: () -> Unit,
-    onSave: (backendUrl: String, apiKey: String) -> String?,
-) {
-    var backendUrl by remember(config.backendUrl) { mutableStateOf(config.backendUrl) }
-    val apiKeyState = rememberTextFieldState(initialText = config.apiKey)
-    var validationError by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Backend Settings") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = backendUrl,
-                    onValueChange = { backendUrl = it },
-                    label = { Text("Backend URL") },
-                    placeholder = { Text("https://your-app.onrender.com") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedSecureTextField(
-                    state = apiKeyState,
-                    label = { Text("API Key") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                validationError?.let { err ->
-                    Text(
-                        text = err,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    validationError = onSave(backendUrl, apiKeyState.text.toString())
-                },
-            ) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
 }

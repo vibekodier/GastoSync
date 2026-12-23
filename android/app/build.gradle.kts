@@ -27,6 +27,7 @@ fun String.asBuildConfigString(): String = buildString {
 }
 
 val defaultBackendUrl = localProps.getProperty("BACKEND_URL", "").trim().trimEnd('/')
+val defaultApiKey = localProps.getProperty("API_KEY", "").trim()
 
 android {
     namespace = "com.expensetracker"
@@ -40,6 +41,7 @@ android {
         versionName = "0.1.0"
 
         buildConfigField("String", "BACKEND_URL", defaultBackendUrl.asBuildConfigString())
+        buildConfigField("String", "API_KEY", defaultApiKey.asBuildConfigString())
     }
 
     buildTypes {

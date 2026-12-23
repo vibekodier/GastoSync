@@ -43,3 +43,6 @@
   - [x] Part 2: `backend/Dockerfile` (multi-stage `node:24-bookworm-slim` with shared `base` stage installing `ca-certificates` + `openssl` before `npm ci` so `schema-engine-debian-openssl-3.0.x` is bundled for non-root `USER node`, `prisma migrate deploy && exec node dist/server.js`), `backend/.dockerignore`, root `docker-compose.yml` (`postgres:17-alpine` + `api` with healthchecks), root `.gitignore`, `migrate:deploy` script (full Docker Compose build + `0001_init` migration + `/health`/auth/GCash SMS `CREATED`→`DUPLICATE`/list smoke test passed; torn down cleanly)
   - [x] Part 3: `render.yaml` Blueprint (free Docker web service in `singapore`, `/health` check, `DATABASE_URL` + `API_KEY` as `sync: false`) and `DEPLOY.md` runbook (Neon direct `sslmode=verify-full`, Render Blueprint, verification probes, `email-worker`/Android wiring, free-tier cold-start tradeoffs)
   - [x] Part 4: Live Neon + Render deployment verified, Android APK installed on phone, committed locally
+
+## Refactor Pass
+- [x] Baked Android `BuildConfig` (`BACKEND_URL` + `API_KEY` via gitignored `android/local.properties`) and removed in-app Backend Settings dialog + Keystore/`SharedPreferences` boilerplate

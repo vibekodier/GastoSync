@@ -62,9 +62,12 @@ Expected:
 - **`email-worker`:** follow [email-worker/README.md](email-worker/README.md) with:
   - `BACKEND_URL`: `https://<your-service>.onrender.com` (no trailing `/api/...`)
   - `API_KEY`: the same 64-char secret from Step 1
-- **Android APK:** open the app's **Settings** dialog and enter:
-  - Backend URL: `https://<your-service>.onrender.com`
-  - API Key: the same 64-char secret (stored encrypted via Android Keystore)
+- **Android APK:** add both lines to gitignored `android/local.properties` before building (`.\gradlew.bat assembleDebug`):
+  ```properties
+  BACKEND_URL=https://<your-service>.onrender.com
+  API_KEY=<your-api-key>
+  ```
+  Both values are baked into `BuildConfig` at build time—no in-app setup required.
 
 ## Free-Tier Tradeoffs
 

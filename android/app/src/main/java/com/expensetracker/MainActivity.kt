@@ -65,9 +65,6 @@ class MainActivity : ComponentActivity() {
                     },
                     onSelectTab = vm::selectTab,
                     onRefresh = vm::refreshAll,
-                    onOpenSettings = vm::openSettings,
-                    onCloseSettings = vm::closeSettings,
-                    onSaveConfig = vm::saveConfig,
                     onClearError = vm::clearError,
                     onConfirm = { tx ->
                         vm.reviewTransaction(id = tx.id, reviewStatus = ReviewStatus.CONFIRMED)

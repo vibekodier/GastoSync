@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 val COMMON_CATEGORIES = listOf(
     "Food",
@@ -38,7 +37,6 @@ enum class AppTab(val label: String) {
 data class ExpenseTrackerUiState(
     val selectedTab: AppTab = AppTab.PENDING,
     val config: BackendConfig = BackendConfig("", ""),
-    val showSettings: Boolean = false,
     val isLoadingPending: Boolean = false,
     val pendingTransactions: List<TransactionDto> = emptyList(),
     val pendingNextCursor: String? = null,
@@ -53,7 +51,7 @@ data class ExpenseTrackerUiState(
 
 class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(
-        ExpenseTrackerUiState(config = AppConfig.read(application)),
+        ExpenseTrackerUiState(config = AppConfig.read()),
     )
     val uiState: StateFlow<ExpenseTrackerUiState> = _uiState.asStateFlow()
 
@@ -71,51 +69,8 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
         }
     }
 
-    fun openSettings() {
-        _uiState.update { it.copy(showSettings = true) }
-    }
-
-    fun closeSettings() {
-        _uiState.update { it.copy(showSettings = false) }
-    }
-
     fun clearError() {
         _uiState.update { it.copy(errorMessage = null) }
-    }
-
-    fun saveConfig(backendUrl: String, apiKey: String): String? {
-        val trimmedUrl = backendUrl.trim().trimEnd('/')
-        if (trimmedUrl.isNotEmpty() && !trimmedUrl.startsWith("https://")) {
-            return "Backend URL must start with https://"
-        }
-
-        val previousHost = _uiState.value.config.backendUrl.toHttpUrlOrNull()?.host
-        val newHost = trimmedUrl.toHttpUrlOrNull()?.host
-        val trimmedKey = apiKey.trim()
-        if (
-            previousHost != null &&
-            newHost != null &&
-            !previousHost.equals(newHost, ignoreCase = true) &&
-            trimmedKey.isNotEmpty() &&
-            trimmedKey == _uiState.value.config.apiKey
-        ) {
-            return "Backend host changed — re-enter your API key for the new host"
-        }
-
-        val app = getApplication<Application>()
-        AppConfig.save(app, trimmedUrl, trimmedKey)
-        val updated = AppConfig.read(app)
-        _uiState.update {
-            it.copy(
-                config = updated,
-                showSettings = false,
-                errorMessage = null,
-            )
-        }
-        if (updated.isConfigured) {
-            refreshAll()
-        }
-        return null
     }
 
     fun refreshAll() {
@@ -167,7 +122,7 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
         reviewStatus: ReviewStatus,
     ) {
         val client = createClientOrNull() ?: run {
-            _uiState.update { it.copy(errorMessage = "Configure Backend URL and API Key first") }
+            _uiState.update { it.copy(errorMessage = "Missing BACKEND_URL or API_KEY in android/local.properties") }
             return
         }
         val patch = try {
@@ -276,7 +231,7 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
     }
 
     private fun createClientOrNull() = try {
-        AppConfig.createApiClient(getApplication())
+        AppConfig.createApiClient()
     } catch (e: IllegalArgumentException) {
         _uiState.update { it.copy(errorMessage = e.message) }
         null
