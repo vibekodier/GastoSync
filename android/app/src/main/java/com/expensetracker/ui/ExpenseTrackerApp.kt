@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -110,6 +111,7 @@ fun ExpenseTrackerApp(
     onDismiss: (TransactionDto) -> Unit,
     onEditAndConfirm: (id: Int, merchant: String, category: String) -> Unit,
     onEditHistory: (id: Int, merchant: String, category: String) -> Unit,
+    onDeleteTransaction: (Int) -> Unit,
     onLoadMorePending: () -> Unit,
     onStepMonth: (Long) -> Unit,
     onJumpToCurrentMonth: () -> Unit,
@@ -216,6 +218,7 @@ fun ExpenseTrackerApp(
                         onConfirm = onConfirm,
                         onDismiss = onDismiss,
                         onEditAndConfirm = onEditAndConfirm,
+                        onDeleteTransaction = onDeleteTransaction,
                         onLoadMore = onLoadMorePending,
                     )
 
@@ -232,6 +235,7 @@ fun ExpenseTrackerApp(
                         onToggleCategoryFilter = onToggleCategoryFilter,
                         onClearCategoryFilter = onClearCategoryFilter,
                         onEditTransaction = onEditHistory,
+                        onDeleteTransaction = onDeleteTransaction,
                         onLoadMore = onLoadMoreHistory,
                     )
                 }
@@ -916,6 +920,7 @@ private fun ReviewScreen(
     onConfirm: (TransactionDto) -> Unit,
     onDismiss: (TransactionDto) -> Unit,
     onEditAndConfirm: (id: Int, merchant: String, category: String) -> Unit,
+    onDeleteTransaction: (Int) -> Unit,
     onLoadMore: () -> Unit,
 ) {
     var editingTx by remember { mutableStateOf<TransactionDto?>(null) }
@@ -1072,6 +1077,10 @@ private fun ReviewScreen(
                 onSave = { merchant, category ->
                     editingTx = null
                     onEditAndConfirm(tx.id, merchant, category)
+                },
+                onDelete = {
+                    editingTx = null
+                    onDeleteTransaction(tx.id)
                 },
             )
         }
@@ -1280,6 +1289,7 @@ private fun SpendingScreen(
     onToggleCategoryFilter: (String) -> Unit,
     onClearCategoryFilter: () -> Unit,
     onEditTransaction: (id: Int, merchant: String, category: String) -> Unit,
+    onDeleteTransaction: (Int) -> Unit,
     onLoadMore: () -> Unit,
 ) {
     val currentMonth = YearMonth.now()
@@ -1497,6 +1507,10 @@ private fun SpendingScreen(
                 onSave = { merchant, category ->
                     editingTx = null
                     onEditTransaction(tx.id, merchant, category)
+                },
+                onDelete = {
+                    editingTx = null
+                    onDeleteTransaction(tx.id)
                 },
             )
         }
@@ -1737,10 +1751,12 @@ private fun EditTransactionSheet(
     confirmLabel: String,
     onCancel: () -> Unit,
     onSave: (merchant: String, category: String) -> Unit,
+    onDelete: () -> Unit,
 ) {
     var merchant by remember(tx.id) { mutableStateOf(tx.merchant) }
     var category by remember(tx.id) { mutableStateOf(tx.category) }
     var validationError by remember(tx.id) { mutableStateOf<String?>(null) }
+    var showDeleteConfirm by remember(tx.id) { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -1866,6 +1882,53 @@ private fun EditTransactionSheet(
         ) {
             Text(confirmLabel, fontWeight = FontWeight.Bold)
         }
+
+        TextButton(
+            onClick = { showDeleteConfirm = true },
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        ) {
+            Text(
+                text = "Delete transaction",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = DangerRed,
+            )
+        }
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            containerColor = PaperSurface,
+            title = {
+                Text(
+                    text = "Delete this transaction?",
+                    fontWeight = FontWeight.Bold,
+                    color = PaperInk,
+                )
+            },
+            text = {
+                Text(
+                    text = "This permanently removes \"${tx.merchant}\" (${formatPhp(tx.amountCentavos)}). Matching auto-captured SMS or emails won't be re-added on future scans.",
+                    color = PaperMuted,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete()
+                    },
+                ) {
+                    Text("Delete", color = DangerRed, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Cancel", color = PaperMuted, fontWeight = FontWeight.SemiBold)
+                }
+            },
+        )
     }
 }
 

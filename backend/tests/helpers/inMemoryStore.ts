@@ -146,6 +146,18 @@ export function createInMemoryStore() {
         return hydrate(tx);
       },
 
+      async delete({ where }) {
+        const index = transactions.findIndex((t) => t.id === where.id);
+        if (index === -1) throw makeKnownError("P2025");
+        const [removed] = transactions.splice(index, 1);
+        for (let i = items.length - 1; i >= 0; i--) {
+          if (items[i]?.transactionId === where.id) {
+            items.splice(i, 1);
+          }
+        }
+        return removed;
+      },
+
       async groupBy({ where }) {
         const groups = new Map<
           string,

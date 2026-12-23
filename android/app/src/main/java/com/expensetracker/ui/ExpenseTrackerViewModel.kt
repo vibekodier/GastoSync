@@ -326,6 +326,39 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
         }
     }
 
+    fun deleteTransaction(id: Int) {
+        val client = createClientOrNull() ?: run {
+            _uiState.update { it.copy(errorMessage = "Missing BACKEND_URL or API_KEY in android/local.properties") }
+            return
+        }
+
+        _uiState.update { it.copy(busyTransactionIds = it.busyTransactionIds + id, errorMessage = null) }
+
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    client.deleteTransaction(id)
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        pendingTransactions = state.pendingTransactions.filterNot { it.id == id },
+                        historyTransactions = state.historyTransactions.filterNot { it.id == id },
+                        busyTransactionIds = state.busyTransactionIds - id,
+                        toastMessage = "Deleted transaction",
+                    )
+                }
+                refreshAll()
+            } catch (e: ApiException) {
+                _uiState.update { state ->
+                    state.copy(
+                        busyTransactionIds = state.busyTransactionIds - id,
+                        errorMessage = e.message,
+                    )
+                }
+            }
+        }
+    }
+
     fun refreshHistory() {
         val client = createClientOrNull() ?: return
         val range = monthRange(_uiState.value.selectedMonth)

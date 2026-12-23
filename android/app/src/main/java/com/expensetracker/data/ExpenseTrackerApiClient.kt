@@ -100,6 +100,20 @@ class ExpenseTrackerApiClient(
         return TransactionDto.fromJson(executeJson(request))
     }
 
+    fun deleteTransaction(id: Int) {
+        require(id > 0) { "id must be positive" }
+        val url = baseHttpUrl.newBuilder()
+            .addPathSegments("api/transactions")
+            .addPathSegment(id.toString())
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .delete()
+            .build()
+
+        executeRequest(request, acceptedCodes = setOf(200, 204))
+    }
+
     fun getSummary(fromIso: String, toIso: String): SummaryDto {
         val url = baseHttpUrl.newBuilder()
             .addPathSegments("api/summary")
@@ -114,10 +128,29 @@ class ExpenseTrackerApiClient(
         return SummaryDto.fromJson(executeJson(request))
     }
 
+    private data class RawResponse(val statusCode: Int, val body: String)
+
     private fun executeJson(
         request: Request,
         acceptedCodes: Set<Int> = setOf(200),
     ): JSONObject {
+        val res = executeRequest(request, acceptedCodes)
+        return try {
+            JSONObject(res.body)
+        } catch (e: JSONException) {
+            throw ApiException(
+                statusCode = res.statusCode,
+                serverMessage = "Invalid JSON response",
+                isRetryable = false,
+                cause = e,
+            )
+        }
+    }
+
+    private fun executeRequest(
+        request: Request,
+        acceptedCodes: Set<Int> = setOf(200),
+    ): RawResponse {
         val signedRequest = request.newBuilder()
             .header("x-api-key", apiKey)
             .header("Accept", "application/json")
@@ -160,16 +193,7 @@ class ExpenseTrackerApiClient(
                 )
             }
 
-            try {
-                JSONObject(rawBody)
-            } catch (e: JSONException) {
-                throw ApiException(
-                    statusCode = res.code,
-                    serverMessage = "Invalid JSON response",
-                    isRetryable = false,
-                    cause = e,
-                )
-            }
+            RawResponse(statusCode = res.code, body = rawBody)
         }
     }
 

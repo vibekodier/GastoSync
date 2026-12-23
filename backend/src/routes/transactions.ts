@@ -49,6 +49,7 @@ export interface TransactionsStore {
       data: TransactionPatch;
       include: { items: true };
     }): Promise<TransactionWithItems>;
+    delete(args: { where: { id: number } }): Promise<unknown>;
   };
 }
 
@@ -191,6 +192,26 @@ export function createTransactionsRouter(db: TransactionsStore): Router {
         include: { items: true },
       });
       res.json(updated);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
+        res.status(404).json({ error: "Transaction not found" });
+        return;
+      }
+      throw error;
+    }
+  });
+
+  // DELETE /api/transactions/:id  (cascades TransactionItem rows; leaves RawEvent intact)
+  router.delete("/:id", async (req, res) => {
+    const params = idParamsSchema.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: "Invalid transaction id", details: params.error.issues });
+      return;
+    }
+
+    try {
+      await db.transaction.delete({ where: { id: params.data.id } });
+      res.status(204).send();
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
         res.status(404).json({ error: "Transaction not found" });

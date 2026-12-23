@@ -352,4 +352,34 @@ class ExpenseTrackerApiClientTest {
         assertNull(created.paymentEventId)
         assertNull(created.receiptEventId)
     }
+
+    @Test
+    fun deleteTransactionHandles204And404AndRejectsInvalidId() {
+        nextStatus = 204
+        nextResponseBody = ""
+
+        client.deleteTransaction(42)
+
+        assertEquals("DELETE", lastMethod.get())
+        assertEquals("/api/transactions/42", lastRawUri.get())
+        assertEquals("test-secret-key", lastApiKey.get())
+
+        nextStatus = 404
+        nextResponseBody = """{"error":"Transaction not found"}"""
+        try {
+            client.deleteTransaction(99)
+            fail("Expected ApiException for HTTP 404")
+        } catch (e: ApiException) {
+            assertEquals(404, e.statusCode)
+            assertFalse(e.isRetryable)
+            assertEquals("Transaction not found", e.serverMessage)
+        }
+
+        try {
+            client.deleteTransaction(0)
+            fail("Expected IllegalArgumentException for non-positive id")
+        } catch (_: IllegalArgumentException) {
+            // expected
+        }
+    }
 }

@@ -201,6 +201,61 @@ describe("PATCH /api/transactions/:id", () => {
   });
 });
 
+describe("DELETE /api/transactions/:id", () => {
+  it("requires x-api-key", async () => {
+    const { app, seedTransaction, transactions } = setup();
+    const tx = seedTransaction({ amountCentavos: 1000, occurredAt: "2026-11-22T01:00:00.000Z" });
+
+    const res = await request(app).delete(`/api/transactions/${tx.id}`);
+    expect(res.status).toBe(401);
+    expect(transactions).toHaveLength(1);
+  });
+
+  it("deletes the transaction and its related TransactionItem rows and returns 204", async () => {
+    const { app, seedTransaction, transactions, items } = setup();
+    const target = seedTransaction({
+      amountCentavos: 50500,
+      occurredAt: "2026-11-22T01:00:00.000Z",
+      items: [
+        { name: "Mouse", quantity: 1, priceCentavos: 30000 },
+        { name: "Cable", quantity: 2, priceCentavos: 10250 },
+      ],
+    });
+    const other = seedTransaction({
+      amountCentavos: 15000,
+      occurredAt: "2026-11-22T02:00:00.000Z",
+      items: [{ name: "Coffee", quantity: 1, priceCentavos: 15000 }],
+    });
+
+    const res = await request(app)
+      .delete(`/api/transactions/${target.id}`)
+      .set("x-api-key", API_KEY);
+
+    expect(res.status).toBe(204);
+    expect(res.text).toBe("");
+    expect(transactions.map((t) => t.id)).toEqual([other.id]);
+    expect(items.every((item) => item.transactionId === other.id)).toBe(true);
+    expect(items).toHaveLength(1);
+  });
+
+  it("returns 400 for invalid ids and 404 when the transaction does not exist", async () => {
+    const { app } = setup();
+    for (const badId of ["abc", "0", "-1", "1.5", "99999999999"]) {
+      const res = await request(app)
+        .delete(`/api/transactions/${badId}`)
+        .set("x-api-key", API_KEY);
+      expect(res.status, badId).toBe(400);
+      expect(res.body.error).toBe("Invalid transaction id");
+    }
+
+    const notFound = await request(app)
+      .delete("/api/transactions/12345")
+      .set("x-api-key", API_KEY);
+    expect(notFound.status).toBe(404);
+    expect(notFound.body).toEqual({ error: "Transaction not found" });
+  });
+});
+
 describe("GET /api/summary", () => {
   it("totals by category over [from, to), excluding DISMISSED, and counts pending reviews", async () => {
     const { app, seedTransaction } = setup();

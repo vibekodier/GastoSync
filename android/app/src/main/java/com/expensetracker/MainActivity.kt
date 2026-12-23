@@ -108,6 +108,7 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     onEditHistory = vm::editHistoryTransaction,
+                    onDeleteTransaction = vm::deleteTransaction,
                     onLoadMorePending = vm::loadMorePending,
                     onStepMonth = vm::stepMonth,
                     onJumpToCurrentMonth = vm::jumpToCurrentMonth,
