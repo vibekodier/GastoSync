@@ -2,13 +2,14 @@ package com.expensetracker
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,14 +24,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.expensetracker.data.ReviewStatus
 import com.expensetracker.ui.ExpenseTrackerApp
+import com.expensetracker.ui.ExpenseTrackerTheme
 import com.expensetracker.ui.ExpenseTrackerViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
         setContent {
-            MaterialTheme {
+            ExpenseTrackerTheme {
                 val context = LocalContext.current
                 val lifecycleOwner = LocalLifecycleOwner.current
                 val vm: ExpenseTrackerViewModel = viewModel()
@@ -66,6 +71,7 @@ class MainActivity : ComponentActivity() {
                     onSelectTab = vm::selectTab,
                     onRefresh = vm::refreshAll,
                     onClearError = vm::clearError,
+                    onClearToast = vm::clearToast,
                     onConfirm = { tx ->
                         vm.reviewTransaction(id = tx.id, reviewStatus = ReviewStatus.CONFIRMED)
                     },
@@ -80,8 +86,12 @@ class MainActivity : ComponentActivity() {
                             reviewStatus = ReviewStatus.CONFIRMED,
                         )
                     },
+                    onEditHistory = vm::editHistoryTransaction,
                     onLoadMorePending = vm::loadMorePending,
-                    onSelectPeriod = vm::selectPeriod,
+                    onStepMonth = vm::stepMonth,
+                    onJumpToCurrentMonth = vm::jumpToCurrentMonth,
+                    onToggleCategoryFilter = vm::toggleCategoryFilter,
+                    onClearCategoryFilter = vm::clearCategoryFilter,
                     onLoadMoreHistory = vm::loadMoreHistory,
                     onAddExpense = vm::createManualTransaction,
                 )

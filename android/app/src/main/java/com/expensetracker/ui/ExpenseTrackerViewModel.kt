@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.YearMonth
 
 val COMMON_CATEGORIES = listOf(
     "Food",
@@ -27,27 +28,32 @@ val COMMON_CATEGORIES = listOf(
     "Groceries",
     "Health",
     "Entertainment",
-    "Uncategorized",
+    "Other",
 )
 
+val COMMON_PAYMENT_METHODS = listOf("Cash", "GCash", "Card")
+
 enum class AppTab(val label: String) {
-    PENDING("Pending"),
-    HISTORY("History"),
+    LOG("Log"),
+    REVIEW("Review"),
+    SPENDING("Spending"),
 }
 
 data class ExpenseTrackerUiState(
-    val selectedTab: AppTab = AppTab.PENDING,
+    val selectedTab: AppTab = AppTab.LOG,
     val config: BackendConfig = BackendConfig("", ""),
     val isLoadingPending: Boolean = false,
     val pendingTransactions: List<TransactionDto> = emptyList(),
     val pendingNextCursor: String? = null,
     val busyTransactionIds: Set<Int> = emptySet(),
     val isCreatingTransaction: Boolean = false,
-    val selectedPeriod: SummaryPeriod = SummaryPeriod.THIS_MONTH,
+    val selectedMonth: YearMonth = YearMonth.now(),
+    val selectedCategoryFilter: String? = null,
     val isLoadingHistory: Boolean = false,
     val summary: SummaryDto? = null,
     val historyTransactions: List<TransactionDto> = emptyList(),
     val historyNextCursor: String? = null,
+    val toastMessage: String? = null,
     val errorMessage: String? = null,
 )
 
@@ -66,13 +72,51 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
     fun selectTab(tab: AppTab) {
         _uiState.update { it.copy(selectedTab = tab) }
         val state = _uiState.value
-        if (tab == AppTab.HISTORY && state.summary == null && !state.isLoadingHistory && state.config.isConfigured) {
+        if (!state.config.isConfigured) return
+        if (tab == AppTab.SPENDING && state.summary == null && !state.isLoadingHistory) {
             refreshHistory()
+        } else if (tab == AppTab.REVIEW && state.pendingTransactions.isEmpty() && !state.isLoadingPending) {
+            refreshPending()
         }
     }
 
     fun clearError() {
         _uiState.update { it.copy(errorMessage = null) }
+    }
+
+    fun clearToast() {
+        _uiState.update { it.copy(toastMessage = null) }
+    }
+
+    fun stepMonth(deltaMonths: Long) {
+        val currentMonth = YearMonth.now()
+        val target = _uiState.value.selectedMonth.plusMonths(deltaMonths)
+        val clamped = if (target.isAfter(currentMonth)) currentMonth else target
+        if (clamped == _uiState.value.selectedMonth) return
+        _uiState.update { it.copy(selectedMonth = clamped, selectedCategoryFilter = null) }
+        refreshHistory()
+    }
+
+    fun jumpToCurrentMonth() {
+        val currentMonth = YearMonth.now()
+        if (_uiState.value.selectedMonth == currentMonth) return
+        _uiState.update { it.copy(selectedMonth = currentMonth, selectedCategoryFilter = null) }
+        refreshHistory()
+    }
+
+    fun toggleCategoryFilter(category: String) {
+        _uiState.update { state ->
+            val next = if (state.selectedCategoryFilter.equals(category, ignoreCase = true)) {
+                null
+            } else {
+                category
+            }
+            state.copy(selectedCategoryFilter = next)
+        }
+    }
+
+    fun clearCategoryFilter() {
+        _uiState.update { it.copy(selectedCategoryFilter = null) }
     }
 
     fun refreshAll() {
@@ -122,6 +166,7 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
         merchant: String,
         category: String,
         paymentMethod: String?,
+        occurredAtIso: String?,
         onSuccess: () -> Unit,
     ) {
         val client = createClientOrNull() ?: run {
@@ -134,6 +179,7 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
                 merchant = merchant,
                 category = category,
                 paymentMethod = paymentMethod,
+                occurredAtIso = occurredAtIso,
             )
         } catch (e: IllegalArgumentException) {
             _uiState.update { it.copy(errorMessage = e.message) }
@@ -147,7 +193,12 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
                 withContext(Dispatchers.IO) {
                     client.createTransaction(body)
                 }
-                _uiState.update { it.copy(isCreatingTransaction = false) }
+                _uiState.update {
+                    it.copy(
+                        isCreatingTransaction = false,
+                        toastMessage = "Saved ${formatPhp(amountCentavos)} · ${merchant.trim()}",
+                    )
+                }
                 onSuccess()
                 refreshHistory()
             } catch (e: ApiException) {
@@ -190,6 +241,7 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
                     state.copy(
                         pendingTransactions = state.pendingTransactions.filterNot { it.id == id },
                         busyTransactionIds = state.busyTransactionIds - id,
+                        toastMessage = if (reviewStatus == ReviewStatus.CONFIRMED) "Confirmed" else null,
                     )
                 }
                 refreshHistory()
@@ -204,15 +256,50 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
         }
     }
 
-    fun selectPeriod(period: SummaryPeriod) {
-        if (_uiState.value.selectedPeriod == period) return
-        _uiState.update { it.copy(selectedPeriod = period) }
-        refreshHistory()
+    fun editHistoryTransaction(
+        id: Int,
+        merchant: String,
+        category: String,
+    ) {
+        val client = createClientOrNull() ?: run {
+            _uiState.update { it.copy(errorMessage = "Missing BACKEND_URL or API_KEY in android/local.properties") }
+            return
+        }
+        val patch = try {
+            TransactionPatchRequest(merchant = merchant, category = category)
+        } catch (e: IllegalArgumentException) {
+            _uiState.update { it.copy(errorMessage = e.message) }
+            return
+        }
+
+        _uiState.update { it.copy(busyTransactionIds = it.busyTransactionIds + id, errorMessage = null) }
+
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    client.patchTransaction(id, patch)
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        busyTransactionIds = state.busyTransactionIds - id,
+                        toastMessage = "Updated transaction",
+                    )
+                }
+                refreshHistory()
+            } catch (e: ApiException) {
+                _uiState.update { state ->
+                    state.copy(
+                        busyTransactionIds = state.busyTransactionIds - id,
+                        errorMessage = e.message,
+                    )
+                }
+            }
+        }
     }
 
     fun refreshHistory() {
         val client = createClientOrNull() ?: return
-        val range = monthRange(_uiState.value.selectedPeriod)
+        val range = monthRange(_uiState.value.selectedMonth)
         _uiState.update { it.copy(isLoadingHistory = true, errorMessage = null) }
 
         viewModelScope.launch {
@@ -222,7 +309,7 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
                     val fetchedPage = client.listTransactions(
                         fromIso = range.fromIso,
                         toIso = range.toIso,
-                        limit = 30,
+                        limit = 50,
                     )
                     fetchedSummary to fetchedPage
                 }
@@ -245,7 +332,7 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
     fun loadMoreHistory() {
         val cursor = _uiState.value.historyNextCursor ?: return
         val client = createClientOrNull() ?: return
-        val range = monthRange(_uiState.value.selectedPeriod)
+        val range = monthRange(_uiState.value.selectedMonth)
         _uiState.update { it.copy(isLoadingHistory = true, errorMessage = null) }
 
         viewModelScope.launch {
@@ -254,7 +341,7 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
                     client.listTransactions(
                         fromIso = range.fromIso,
                         toIso = range.toIso,
-                        limit = 30,
+                        limit = 50,
                         cursor = cursor,
                     )
                 }

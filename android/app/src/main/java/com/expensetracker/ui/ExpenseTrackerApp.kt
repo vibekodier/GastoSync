@@ -1,52 +1,80 @@
 package com.expensetracker.ui
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.expensetracker.R
-import com.expensetracker.data.ReviewStatus
+import androidx.compose.ui.unit.sp
 import com.expensetracker.data.SummaryDto
 import com.expensetracker.data.TransactionDto
+import kotlinx.coroutines.delay
+import java.time.YearMonth
+import kotlin.math.roundToInt
+
+private val TabularStyle = TextStyle(fontFeatureSettings = "tnum")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,226 +85,387 @@ fun ExpenseTrackerApp(
     onSelectTab: (AppTab) -> Unit,
     onRefresh: () -> Unit,
     onClearError: () -> Unit,
+    onClearToast: () -> Unit,
     onConfirm: (TransactionDto) -> Unit,
     onDismiss: (TransactionDto) -> Unit,
     onEditAndConfirm: (id: Int, merchant: String, category: String) -> Unit,
+    onEditHistory: (id: Int, merchant: String, category: String) -> Unit,
     onLoadMorePending: () -> Unit,
-    onSelectPeriod: (SummaryPeriod) -> Unit,
+    onStepMonth: (Long) -> Unit,
+    onJumpToCurrentMonth: () -> Unit,
+    onToggleCategoryFilter: (String) -> Unit,
+    onClearCategoryFilter: () -> Unit,
     onLoadMoreHistory: () -> Unit,
     onAddExpense: (
         amountCentavos: Long,
         merchant: String,
         category: String,
         paymentMethod: String?,
+        occurredAtIso: String?,
         onSuccess: () -> Unit,
     ) -> Unit,
 ) {
-    var showAddDialog by remember { mutableStateOf(false) }
+    var showLiveSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.toastMessage) {
+        if (uiState.toastMessage != null) {
+            delay(3200)
+            onClearToast()
+        }
+    }
+
+    val headerTitle = when (uiState.selectedTab) {
+        AppTab.LOG -> "Log"
+        AppTab.REVIEW -> "Review"
+        AppTab.SPENDING -> "Spending"
+    }
+    val headerSubtitle = when (uiState.selectedTab) {
+        AppTab.LOG -> "Quick manual expense entry"
+        AppTab.REVIEW -> if (uiState.pendingTransactions.isNotEmpty()) {
+            "${uiState.pendingTransactions.size} auto-captured waiting"
+        } else {
+            "All caught up"
+        }
+        AppTab.SPENDING -> "${formatMonthTitle(uiState.selectedMonth)} · Confirmed"
+    }
+
+    val isLiveHealthy = smsPermissionGranted && uiState.config.isConfigured
 
     Scaffold(
+        containerColor = PaperBg,
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
-                actions = {
-                    TextButton(onClick = onRefresh) { Text("Refresh") }
-                },
+            WarmPaperHeader(
+                title = headerTitle,
+                subtitle = headerSubtitle,
+                isLiveHealthy = isLiveHealthy,
+                onRefresh = onRefresh,
+                onLiveClick = { showLiveSheet = true },
             )
         },
-        floatingActionButton = {
-            FloatingActionButton(onClick = { showAddDialog = true }) {
-                Text("+", style = MaterialTheme.typography.headlineSmall)
-            }
-        },
         bottomBar = {
-            NavigationBar {
-                val pendingCount = uiState.pendingTransactions.size
-                val pendingLabel = if (pendingCount > 0) "Pending ($pendingCount)" else "Pending"
-                NavigationBarItem(
-                    selected = uiState.selectedTab == AppTab.PENDING,
-                    onClick = { onSelectTab(AppTab.PENDING) },
-                    icon = { Text("●") },
-                    label = { Text(pendingLabel) },
-                )
-                NavigationBarItem(
-                    selected = uiState.selectedTab == AppTab.HISTORY,
-                    onClick = { onSelectTab(AppTab.HISTORY) },
-                    icon = { Text("≡") },
-                    label = { Text(AppTab.HISTORY.label) },
-                )
-            }
+            WarmPaperBottomBar(
+                selectedTab = uiState.selectedTab,
+                pendingCount = uiState.pendingTransactions.size,
+                onSelectTab = onSelectTab,
+            )
         },
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            if (!smsPermissionGranted) {
-                StatusBanner(
-                    text = "SMS auto-capture needs RECEIVE_SMS permission",
-                    actionLabel = "Grant",
-                    onAction = onRequestSmsPermission,
-                )
-            }
-            if (!uiState.config.isConfigured) {
-                StatusBanner(
-                    text = "Missing BACKEND_URL or API_KEY in android/local.properties — rebuild APK",
-                )
-            }
-            uiState.errorMessage?.let { message ->
-                StatusBanner(
-                    text = message,
-                    actionLabel = "Dismiss",
-                    onAction = onClearError,
-                    isError = true,
-                )
+            Column(modifier = Modifier.fillMaxSize()) {
+                if (!smsPermissionGranted) {
+                    StatusBanner(
+                        text = "SMS auto-capture needs RECEIVE_SMS permission",
+                        actionLabel = "Grant",
+                        onAction = onRequestSmsPermission,
+                    )
+                }
+                if (!uiState.config.isConfigured) {
+                    StatusBanner(
+                        text = "Missing BACKEND_URL or API_KEY in android/local.properties — rebuild APK",
+                    )
+                }
+                uiState.errorMessage?.let { message ->
+                    StatusBanner(
+                        text = message,
+                        actionLabel = "Dismiss",
+                        onAction = onClearError,
+                        isError = true,
+                    )
+                }
+
+                when (uiState.selectedTab) {
+                    AppTab.LOG -> LogScreen(
+                        isSaving = uiState.isCreatingTransaction,
+                        onSave = onAddExpense,
+                    )
+
+                    AppTab.REVIEW -> ReviewScreen(
+                        transactions = uiState.pendingTransactions,
+                        busyIds = uiState.busyTransactionIds,
+                        isLoading = uiState.isLoadingPending,
+                        hasMore = uiState.pendingNextCursor != null,
+                        onRefresh = onRefresh,
+                        onConfirm = onConfirm,
+                        onDismiss = onDismiss,
+                        onEditAndConfirm = onEditAndConfirm,
+                        onLoadMore = onLoadMorePending,
+                    )
+
+                    AppTab.SPENDING -> SpendingScreen(
+                        selectedMonth = uiState.selectedMonth,
+                        selectedCategoryFilter = uiState.selectedCategoryFilter,
+                        summary = uiState.summary,
+                        transactions = uiState.historyTransactions,
+                        isLoading = uiState.isLoadingHistory,
+                        hasMore = uiState.historyNextCursor != null,
+                        onRefresh = onRefresh,
+                        onStepMonth = onStepMonth,
+                        onJumpToCurrentMonth = onJumpToCurrentMonth,
+                        onToggleCategoryFilter = onToggleCategoryFilter,
+                        onClearCategoryFilter = onClearCategoryFilter,
+                        onEditTransaction = onEditHistory,
+                        onLoadMore = onLoadMoreHistory,
+                    )
+                }
             }
 
-            when (uiState.selectedTab) {
-                AppTab.PENDING -> PendingReviewScreen(
-                    transactions = uiState.pendingTransactions,
-                    busyIds = uiState.busyTransactionIds,
-                    isLoading = uiState.isLoadingPending,
-                    hasMore = uiState.pendingNextCursor != null,
-                    onConfirm = onConfirm,
-                    onDismiss = onDismiss,
-                    onEditAndConfirm = onEditAndConfirm,
-                    onLoadMore = onLoadMorePending,
-                )
-
-                AppTab.HISTORY -> HistorySummaryScreen(
-                    selectedPeriod = uiState.selectedPeriod,
-                    summary = uiState.summary,
-                    transactions = uiState.historyTransactions,
-                    isLoading = uiState.isLoadingHistory,
-                    hasMore = uiState.historyNextCursor != null,
-                    onSelectPeriod = onSelectPeriod,
-                    onLoadMore = onLoadMoreHistory,
+            uiState.toastMessage?.let { msg ->
+                ToastBanner(
+                    message = msg,
+                    showViewAction = uiState.selectedTab == AppTab.LOG,
+                    onView = {
+                        onClearToast()
+                        onJumpToCurrentMonth()
+                        onSelectTab(AppTab.SPENDING)
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 )
             }
         }
     }
 
-    if (showAddDialog) {
-        AddExpenseDialog(
-            isSaving = uiState.isCreatingTransaction,
-            onDismiss = { showAddDialog = false },
-            onSave = { amountCentavos, merchant, category, paymentMethod ->
-                onAddExpense(amountCentavos, merchant, category, paymentMethod) {
-                    showAddDialog = false
+    if (showLiveSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showLiveSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = PaperBg,
+        ) {
+            LiveStatusSheet(
+                smsPermissionGranted = smsPermissionGranted,
+                isConfigured = uiState.config.isConfigured,
+                onRequestSmsPermission = {
+                    showLiveSheet = false
+                    onRequestSmsPermission()
+                },
+                onDismiss = { showLiveSheet = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun WarmPaperHeader(
+    title: String,
+    subtitle: String,
+    isLiveHealthy: Boolean,
+    onRefresh: () -> Unit,
+    onLiveClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(PaperBg)
+            .statusBarsPadding()
+            .padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = PaperInk,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = PaperMuted,
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            IconButton(
+                onClick = onRefresh,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = AppIcons.Refresh,
+                    contentDescription = "Refresh",
+                    tint = PaperMuted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            Surface(
+                onClick = onLiveClick,
+                shape = CircleShape,
+                color = PaperSurface,
+                border = BorderStroke(1.dp, PaperBorder),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (isLiveHealthy) LiveGreen else AmberWarn),
+                    )
+                    Text(
+                        text = if (isLiveHealthy) "Live" else "Check",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PaperInk,
+                    )
                 }
-            },
+            }
+        }
+    }
+}
+
+@Composable
+private fun WarmPaperBottomBar(
+    selectedTab: AppTab,
+    pendingCount: Int,
+    onSelectTab: (AppTab) -> Unit,
+) {
+    Surface(color = PaperBg) {
+        Column(modifier = Modifier.navigationBarsPadding()) {
+            HorizontalDivider(color = PaperBorder, thickness = 1.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                BottomNavTab(
+                    label = AppTab.LOG.label,
+                    icon = AppIcons.Plus,
+                    selected = selectedTab == AppTab.LOG,
+                    badgeCount = 0,
+                    onClick = { onSelectTab(AppTab.LOG) },
+                    modifier = Modifier.weight(1f),
+                )
+                BottomNavTab(
+                    label = AppTab.REVIEW.label,
+                    icon = AppIcons.Inbox,
+                    selected = selectedTab == AppTab.REVIEW,
+                    badgeCount = pendingCount,
+                    onClick = { onSelectTab(AppTab.REVIEW) },
+                    modifier = Modifier.weight(1f),
+                )
+                BottomNavTab(
+                    label = AppTab.SPENDING.label,
+                    icon = AppIcons.PieChart,
+                    selected = selectedTab == AppTab.SPENDING,
+                    badgeCount = 0,
+                    onClick = { onSelectTab(AppTab.SPENDING) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomNavTab(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    badgeCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bgColor = if (selected) TerracottaSoft else Color.Transparent
+    val contentColor = if (selected) Terracotta else PaperMuted
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(bgColor)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Box {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = contentColor,
+                modifier = Modifier.size(21.dp),
+            )
+            if (badgeCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 10.dp, y = (-5).dp)
+                        .height(17.dp)
+                        .background(Terracotta, CircleShape)
+                        .padding(horizontal = 5.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (badgeCount > 99) "99+" else badgeCount.toString(),
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        style = TabularStyle,
+                    )
+                }
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = contentColor,
         )
     }
 }
 
-private val COMMON_PAYMENT_METHODS = listOf("Cash", "GCash", "Card")
-
 @Composable
-private fun AddExpenseDialog(
-    isSaving: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (amountCentavos: Long, merchant: String, category: String, paymentMethod: String?) -> Unit,
+private fun ToastBanner(
+    message: String,
+    showViewAction: Boolean,
+    onView: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    var amountText by remember { mutableStateOf("") }
-    var merchant by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("Food") }
-    var paymentMethod by remember { mutableStateOf("Cash") }
-    var validationError by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = { if (!isSaving) onDismiss() },
-        title = { Text("Add Expense") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it },
-                    label = { Text("Amount (₱)") },
-                    placeholder = { Text("250.00") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = PaperInk,
+        shadowElevation = 6.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = message,
+                color = PaperBg,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (showViewAction) {
+                Spacer(modifier = Modifier.width(12.dp))
+                Text(
+                    text = "View",
+                    color = TerracottaLight,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    textDecoration = TextDecoration.Underline,
+                    modifier = Modifier.clickable(onClick = onView),
                 )
-                OutlinedTextField(
-                    value = merchant,
-                    onValueChange = { merchant = it },
-                    label = { Text("Merchant") },
-                    placeholder = { Text("Jollibee, Jeepney, etc.") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = category,
-                    onValueChange = { category = it },
-                    label = { Text("Category") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for (preset in COMMON_CATEGORIES) {
-                        FilterChip(
-                            selected = category.trim().equals(preset, ignoreCase = true),
-                            onClick = { category = preset },
-                            label = { Text(preset) },
-                        )
-                    }
-                }
-                OutlinedTextField(
-                    value = paymentMethod,
-                    onValueChange = { paymentMethod = it },
-                    label = { Text("Payment Method") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for (method in COMMON_PAYMENT_METHODS) {
-                        FilterChip(
-                            selected = paymentMethod.trim().equals(method, ignoreCase = true),
-                            onClick = { paymentMethod = method },
-                            label = { Text(method) },
-                        )
-                    }
-                }
-                validationError?.let { err ->
-                    Text(
-                        text = err,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
             }
-        },
-        confirmButton = {
-            Button(
-                enabled = !isSaving,
-                onClick = {
-                    val centavos = parsePhpToCentavos(amountText)
-                    val m = merchant.trim()
-                    val c = category.trim()
-                    val pm = paymentMethod.trim().ifEmpty { null }
-                    when {
-                        centavos == null -> validationError = "Enter a valid positive amount (e.g. 250.50)"
-                        m.isEmpty() || c.isEmpty() -> validationError = "Merchant and category cannot be blank"
-                        else -> {
-                            validationError = null
-                            onSave(centavos, m, c, pm)
-                        }
-                    }
-                },
-            ) {
-                Text(if (isSaving) "Saving..." else "Save")
-            }
-        },
-        dismissButton = {
-            TextButton(enabled = !isSaving, onClick = onDismiss) { Text("Cancel") }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -286,16 +475,8 @@ private fun StatusBanner(
     onAction: (() -> Unit)? = null,
     isError: Boolean = false,
 ) {
-    val containerColor = if (isError) {
-        MaterialTheme.colorScheme.errorContainer
-    } else {
-        MaterialTheme.colorScheme.secondaryContainer
-    }
-    val contentColor = if (isError) {
-        MaterialTheme.colorScheme.onErrorContainer
-    } else {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    }
+    val containerColor = if (isError) DangerSoft else TerracottaSoft
+    val contentColor = if (isError) DangerRed else TerracottaText
     Surface(
         color = containerColor,
         contentColor = contentColor,
@@ -318,7 +499,7 @@ private fun StatusBanner(
             if (actionLabel != null && onAction != null) {
                 Spacer(modifier = Modifier.width(8.dp))
                 TextButton(onClick = onAction) {
-                    Text(actionLabel)
+                    Text(actionLabel, color = contentColor, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -326,58 +507,454 @@ private fun StatusBanner(
 }
 
 @Composable
-private fun PendingReviewScreen(
+private fun PaperCard(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = PaperSurface,
+        border = BorderStroke(1.dp, PaperBorder),
+        content = content,
+    )
+}
+
+@Composable
+private fun CategoryMonogramBadge(category: String) {
+    val visual = categoryVisual(category)
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(visual.color.copy(alpha = 0.13f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = visual.monogram,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = visual.color,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LogScreen(
+    isSaving: Boolean,
+    onSave: (
+        amountCentavos: Long,
+        merchant: String,
+        category: String,
+        paymentMethod: String?,
+        occurredAtIso: String?,
+        onSuccess: () -> Unit,
+    ) -> Unit,
+) {
+    var amountText by remember { mutableStateOf("") }
+    var merchant by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Food") }
+    var paymentMethod by remember { mutableStateOf("Cash") }
+    var isYesterday by remember { mutableStateOf(false) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Hero Amount Card
+        PaperCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "AMOUNT",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = PaperMuted,
+                    letterSpacing = 1.sp,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = "₱",
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Terracotta,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    BasicTextField(
+                        value = amountText,
+                        onValueChange = {
+                            amountText = it
+                            validationError = null
+                        },
+                        singleLine = true,
+                        cursorBrush = SolidColor(Terracotta),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        textStyle = TextStyle(
+                            fontSize = 36.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = PaperInk,
+                            textAlign = TextAlign.Center,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        modifier = Modifier.width(180.dp),
+                        decorationBox = { innerTextField ->
+                            Box(contentAlignment = Alignment.Center) {
+                                if (amountText.isEmpty()) {
+                                    Text(
+                                        text = "0.00",
+                                        fontSize = 36.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PaperBorder,
+                                        style = TabularStyle,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        },
+                    )
+                }
+                Text(
+                    text = "Cash, offline, or uncaptured purchase",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PaperHint,
+                )
+            }
+        }
+
+        // Merchant & Date Card
+        PaperCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Merchant / Note",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PaperMuted,
+                    )
+                    OutlinedTextField(
+                        value = merchant,
+                        onValueChange = {
+                            merchant = it
+                            validationError = null
+                        },
+                        placeholder = { Text("e.g. Jollibee, Jeepney, Coffee", color = PaperHint) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = PaperSurfaceAlt,
+                            unfocusedContainerColor = PaperSurfaceAlt,
+                            focusedBorderColor = Terracotta,
+                            unfocusedBorderColor = Color.Transparent,
+                            focusedTextColor = PaperInk,
+                            unfocusedTextColor = PaperInk,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Date",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PaperMuted,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(false to "Today", true to "Yesterday").forEach { (yest, label) ->
+                            val active = isYesterday == yest
+                            Surface(
+                                onClick = { isYesterday = yest },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (active) PaperInk else PaperSurfaceAlt,
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (active) PaperBg else PaperMuted,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Category Card
+        PaperCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Category",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = PaperMuted,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (preset in COMMON_CATEGORIES) {
+                        val active = category.equals(preset, ignoreCase = true)
+                        val dotColor = if (active) Color.White else categoryVisual(preset).color
+                        Surface(
+                            onClick = { category = preset },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (active) Terracotta else PaperSurfaceAlt,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(dotColor),
+                                )
+                                Text(
+                                    text = preset,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (active) Color.White else PaperInk,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Payment Method Card
+        PaperCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = "Paid With",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = PaperMuted,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(PaperSurfaceAlt)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    for (method in COMMON_PAYMENT_METHODS) {
+                        val active = paymentMethod.equals(method, ignoreCase = true)
+                        Surface(
+                            onClick = { paymentMethod = method },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (active) PaperSurface else Color.Transparent,
+                            shadowElevation = if (active) 1.dp else 0.dp,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Box(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = method,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (active) PaperInk else PaperMuted,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        validationError?.let { err ->
+            Text(
+                text = err,
+                style = MaterialTheme.typography.bodySmall,
+                color = DangerRed,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+
+        Button(
+            enabled = !isSaving,
+            onClick = {
+                val centavos = parsePhpToCentavos(amountText)
+                val trimmedMerchant = merchant.trim()
+                when {
+                    centavos == null -> validationError = "Enter a valid positive amount (e.g. 185.50)."
+                    trimmedMerchant.isEmpty() -> validationError = "Enter a merchant or short note."
+                    else -> {
+                        validationError = null
+                        val occurredAt = manualOccurredAtIso(yesterday = isYesterday)
+                        onSave(centavos, trimmedMerchant, category, paymentMethod, occurredAt) {
+                            amountText = ""
+                            merchant = ""
+                            isYesterday = false
+                        }
+                    }
+                }
+            },
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Terracotta,
+                contentColor = Color.White,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+        ) {
+            Text(
+                text = if (isSaving) "Saving..." else "Save Expense",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReviewScreen(
     transactions: List<TransactionDto>,
     busyIds: Set<Int>,
     isLoading: Boolean,
     hasMore: Boolean,
+    onRefresh: () -> Unit,
     onConfirm: (TransactionDto) -> Unit,
     onDismiss: (TransactionDto) -> Unit,
     onEditAndConfirm: (id: Int, merchant: String, category: String) -> Unit,
     onLoadMore: () -> Unit,
 ) {
     var editingTx by remember { mutableStateOf<TransactionDto?>(null) }
+    var expandedIds by remember { mutableStateOf(setOf<Int>()) }
 
-    when {
-        isLoading && transactions.isEmpty() -> {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
-            }
-        }
-
-        transactions.isEmpty() -> {
-            Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    text = "No transactions waiting for review.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        else -> {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                items(transactions, key = { it.id }) { tx ->
-                    PendingTransactionCard(
-                        tx = tx,
-                        isBusy = tx.id in busyIds,
-                        onConfirm = { onConfirm(tx) },
-                        onEdit = { editingTx = tx },
-                        onDismiss = { onDismiss(tx) },
-                    )
+    PullToRefreshBox(
+        isRefreshing = isLoading && transactions.isNotEmpty(),
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        when {
+            isLoading && transactions.isEmpty() -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Terracotta)
                 }
-                if (hasMore) {
-                    item {
-                        OutlinedButton(
-                            onClick = onLoadMore,
-                            enabled = !isLoading,
-                            modifier = Modifier.fillMaxWidth(),
+            }
+
+            transactions.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(TerracottaSoft),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(if (isLoading) "Loading..." else "Load more")
+                            Icon(
+                                imageVector = AppIcons.Check,
+                                contentDescription = null,
+                                tint = TerracottaText,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Inbox zero",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PaperInk,
+                        )
+                        Text(
+                            text = "New GCash SMS and shopping receipts will show up here automatically.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = PaperMuted,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(transactions, key = { it.id }) { tx ->
+                        val expanded = tx.id in expandedIds
+                        PendingTransactionCard(
+                            tx = tx,
+                            isBusy = tx.id in busyIds,
+                            isExpanded = expanded,
+                            onToggleExpand = {
+                                expandedIds = if (expanded) expandedIds - tx.id else expandedIds + tx.id
+                            },
+                            onConfirm = { onConfirm(tx) },
+                            onEdit = { editingTx = tx },
+                            onDismiss = { onDismiss(tx) },
+                        )
+                    }
+                    if (hasMore) {
+                        item {
+                            OutlinedButton(
+                                onClick = onLoadMore,
+                                enabled = !isLoading,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, PaperBorder),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = if (isLoading) "Loading..." else "Load more",
+                                    color = PaperInk,
+                                )
+                            }
                         }
                     }
                 }
@@ -386,86 +963,513 @@ private fun PendingReviewScreen(
     }
 
     editingTx?.let { tx ->
-        EditTransactionDialog(
-            tx = tx,
-            onDismiss = { editingTx = null },
-            onSaveAndConfirm = { merchant, category ->
-                editingTx = null
-                onEditAndConfirm(tx.id, merchant, category)
-            },
-        )
+        ModalBottomSheet(
+            onDismissRequest = { editingTx = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = PaperBg,
+        ) {
+            EditTransactionSheet(
+                tx = tx,
+                confirmLabel = "Save & Confirm",
+                onCancel = { editingTx = null },
+                onSave = { merchant, category ->
+                    editingTx = null
+                    onEditAndConfirm(tx.id, merchant, category)
+                },
+            )
+        }
     }
+}
+
+private fun sourceBadgeLabel(tx: TransactionDto): String = when {
+    tx.paymentEventId != null && tx.receiptEventId != null -> "GCash + Receipt"
+    tx.paymentEventId != null -> "GCash SMS"
+    tx.receiptEventId != null -> "Email Receipt"
+    else -> "Manual"
 }
 
 @Composable
 private fun PendingTransactionCard(
     tx: TransactionDto,
     isBusy: Boolean,
+    isExpanded: Boolean,
+    onToggleExpand: () -> Unit,
     onConfirm: () -> Unit,
     onEdit: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    PaperCard {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                CategoryMonogramBadge(tx.category)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Text(
+                            text = tx.merchant,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PaperInk,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = formatPhp(tx.amountCentavos),
+                            style = MaterialTheme.typography.titleSmall.merge(TabularStyle),
+                            fontWeight = FontWeight.Bold,
+                            color = PaperInk,
+                        )
+                    }
+
+                    Text(
+                        text = "${tx.category} · ${formatShortDate(tx.occurredAt)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = PaperMuted,
+                    )
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = PaperSurfaceAlt,
+                        ) {
+                            Text(
+                                text = sourceBadgeLabel(tx),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PaperMuted,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                        if (tx.items.isNotEmpty()) {
+                            Surface(
+                                onClick = onToggleExpand,
+                                shape = RoundedCornerShape(6.dp),
+                                color = TerracottaSoft,
+                            ) {
+                                val count = tx.items.size
+                                val suffix = if (isExpanded) "▴" else "▾"
+                                Text(
+                                    text = "$count item${if (count > 1) "s" else ""} $suffix",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TerracottaText,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (tx.items.isNotEmpty() && isExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(PaperSurfaceAlt)
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (item in tx.items) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "${item.quantity}× ${item.name}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PaperInk,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = formatPhp(item.priceCentavos),
+                                style = MaterialTheme.typography.bodySmall.merge(TabularStyle),
+                                color = PaperMuted,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Button(
+                    onClick = onConfirm,
+                    enabled = !isBusy,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Terracotta,
+                        contentColor = Color.White,
+                    ),
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Confirm", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                }
+
+                Surface(
+                    onClick = { if (!isBusy) onEdit() },
+                    shape = RoundedCornerShape(12.dp),
+                    color = PaperSurfaceAlt,
+                ) {
+                    Text(
+                        text = "Edit",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PaperInk,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    )
+                }
+
+                Surface(
+                    onClick = { if (!isBusy) onDismiss() },
+                    shape = RoundedCornerShape(12.dp),
+                    color = DangerSoft,
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Close,
+                            contentDescription = "Dismiss",
+                            tint = DangerRed,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SpendingScreen(
+    selectedMonth: YearMonth,
+    selectedCategoryFilter: String?,
+    summary: SummaryDto?,
+    transactions: List<TransactionDto>,
+    isLoading: Boolean,
+    hasMore: Boolean,
+    onRefresh: () -> Unit,
+    onStepMonth: (Long) -> Unit,
+    onJumpToCurrentMonth: () -> Unit,
+    onToggleCategoryFilter: (String) -> Unit,
+    onClearCategoryFilter: () -> Unit,
+    onEditTransaction: (id: Int, merchant: String, category: String) -> Unit,
+    onLoadMore: () -> Unit,
+) {
+    val currentMonth = YearMonth.now()
+    val atCurrentMonth = selectedMonth >= currentMonth
+    var editingTx by remember { mutableStateOf<TransactionDto?>(null) }
+
+    val filteredTransactions = remember(transactions, selectedCategoryFilter) {
+        if (selectedCategoryFilter == null) {
+            transactions
+        } else {
+            transactions.filter { it.category.equals(selectedCategoryFilter, ignoreCase = true) }
+        }
+    }
+
+    val groupedTransactions = remember(filteredTransactions) {
+        filteredTransactions.groupBy { formatDayGroupHeader(it.occurredAt) }
+    }
+
+    PullToRefreshBox(
+        isRefreshing = isLoading && (summary != null || transactions.isNotEmpty()),
+        onRefresh = onRefresh,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Month Backtracking Stepper
+            item {
+                PaperCard {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            onClick = { onStepMonth(-1) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = PaperSurfaceAlt,
+                            modifier = Modifier.size(38.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = AppIcons.ChevronLeft,
+                                    contentDescription = "Previous month",
+                                    tint = PaperInk,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = formatMonthTitle(selectedMonth),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = PaperInk,
+                            )
+                            if (atCurrentMonth) {
+                                Text(
+                                    text = "This month",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PaperMuted,
+                                )
+                            } else {
+                                Text(
+                                    text = "Back to ${formatShortMonth(currentMonth)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Terracotta,
+                                    textDecoration = TextDecoration.Underline,
+                                    modifier = Modifier.clickable(onClick = onJumpToCurrentMonth),
+                                )
+                            }
+                        }
+
+                        Surface(
+                            onClick = { if (!atCurrentMonth) onStepMonth(1) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = PaperSurfaceAlt,
+                            modifier = Modifier.size(38.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = AppIcons.ChevronRight,
+                                    contentDescription = "Next month",
+                                    tint = if (atCurrentMonth) PaperDisabled else PaperInk,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (summary != null) {
+                item {
+                    HeroTotalCard(summary)
+                }
+
+                if (summary.byCategory.isNotEmpty()) {
+                    item {
+                        CategoryBreakdownCard(
+                            summary = summary,
+                            selectedCategory = selectedCategoryFilter,
+                            onSelectCategory = onToggleCategoryFilter,
+                            onClearFilter = onClearCategoryFilter,
+                        )
+                    }
+                }
+            }
+
+            if (isLoading && summary == null && transactions.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(color = Terracotta)
+                    }
+                }
+            } else if (!isLoading && transactions.isEmpty()) {
+                item {
+                    PaperCard {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "No expenses recorded",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = PaperInk,
+                            )
+                            Text(
+                                text = "Nothing logged or auto-captured for ${formatMonthTitle(selectedMonth)}.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PaperMuted,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+            } else {
+                for ((groupTitle, groupItems) in groupedTransactions) {
+                    item(key = "group_$groupTitle") {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = groupTitle.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = PaperMuted,
+                                letterSpacing = 0.8.sp,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                            PaperCard {
+                                Column {
+                                    groupItems.forEachIndexed { index, tx ->
+                                        HistoryRow(
+                                            tx = tx,
+                                            onClick = { editingTx = tx },
+                                        )
+                                        if (index < groupItems.lastIndex) {
+                                            HorizontalDivider(
+                                                color = PaperBorder,
+                                                thickness = 1.dp,
+                                                modifier = Modifier.padding(horizontal = 14.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (hasMore) {
+                item {
+                    OutlinedButton(
+                        onClick = onLoadMore,
+                        enabled = !isLoading,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, PaperBorder),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = if (isLoading) "Loading..." else "Load more",
+                            color = PaperInk,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    editingTx?.let { tx ->
+        ModalBottomSheet(
+            onDismissRequest = { editingTx = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = PaperBg,
+        ) {
+            EditTransactionSheet(
+                tx = tx,
+                confirmLabel = "Save Changes",
+                onCancel = { editingTx = null },
+                onSave = { merchant, category ->
+                    editingTx = null
+                    onEditTransaction(tx.id, merchant, category)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroTotalCard(summary: SummaryDto) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                Brush.linearGradient(colors = listOf(PaperInkSoft, PaperInk)),
+            )
+            .padding(18.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top,
             ) {
-                Text(
-                    text = tx.merchant,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = formatPhp(tx.amountCentavos),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-
-            val meta = buildList {
-                add(tx.category)
-                tx.paymentMethod?.let { add(it) }
-                add(formatShortDate(tx.occurredAt))
-            }.joinToString(" · ")
-
-            Text(
-                text = meta,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            if (tx.items.isNotEmpty()) {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                for (item in tx.items) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = "${item.quantity}x ${item.name} — ${formatPhp(item.priceCentavos)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        text = "Total Spent",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = PaperHint,
+                    )
+                    Text(
+                        text = formatPhp(summary.totalCentavos),
+                        style = MaterialTheme.typography.headlineMedium.merge(TabularStyle),
+                        fontWeight = FontWeight.Bold,
+                        color = PaperBg,
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.12f),
+                ) {
+                    Text(
+                        text = "${summary.count} expense${if (summary.count == 1) "" else "s"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = PaperBg,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
             }
 
+            // Proportional stacked category bar
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.14f)),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Button(onClick = onConfirm, enabled = !isBusy) {
-                    Text("Confirm")
-                }
-                OutlinedButton(onClick = onEdit, enabled = !isBusy) {
-                    Text("Edit")
-                }
-                TextButton(onClick = onDismiss, enabled = !isBusy) {
-                    Text("Dismiss")
+                if (summary.totalCentavos > 0 && summary.byCategory.isNotEmpty()) {
+                    for (entry in summary.byCategory) {
+                        val fraction = (entry.totalCentavos.toFloat() / summary.totalCentavos.toFloat())
+                            .coerceAtLeast(0.04f)
+                        Box(
+                            modifier = Modifier
+                                .weight(fraction)
+                                .fillMaxHeight()
+                                .background(categoryVisual(entry.category).color),
+                        )
+                    }
                 }
             }
         }
@@ -473,251 +1477,392 @@ private fun PendingTransactionCard(
 }
 
 @Composable
-private fun EditTransactionDialog(
+private fun CategoryBreakdownCard(
+    summary: SummaryDto,
+    selectedCategory: String?,
+    onSelectCategory: (String) -> Unit,
+    onClearFilter: () -> Unit,
+) {
+    PaperCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "BY CATEGORY · TAP TO FILTER",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = PaperMuted,
+                    letterSpacing = 0.6.sp,
+                )
+                if (selectedCategory != null) {
+                    Text(
+                        text = "Clear",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Terracotta,
+                        modifier = Modifier.clickable(onClick = onClearFilter),
+                    )
+                }
+            }
+
+            for (entry in summary.byCategory) {
+                val pct = if (summary.totalCentavos > 0) {
+                    ((entry.totalCentavos.toDouble() / summary.totalCentavos.toDouble()) * 100.0).roundToInt()
+                } else {
+                    0
+                }
+                val color = categoryVisual(entry.category).color
+                val isSelected = selectedCategory.equals(entry.category, ignoreCase = true)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isSelected) TerracottaSoft else Color.Transparent)
+                        .clickable { onSelectCategory(entry.category) }
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(color),
+                            )
+                            Text(
+                                text = entry.category,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = PaperInk,
+                            )
+                            Text(
+                                text = "(${entry.count})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PaperMuted,
+                            )
+                        }
+                        Text(
+                            text = "${formatPhp(entry.totalCentavos)} · $pct%",
+                            style = MaterialTheme.typography.bodySmall.merge(TabularStyle),
+                            fontWeight = FontWeight.SemiBold,
+                            color = PaperInk,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .background(PaperSurfaceAlt),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(fraction = (pct / 100f).coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(color),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryRow(
     tx: TransactionDto,
-    onDismiss: () -> Unit,
-    onSaveAndConfirm: (merchant: String, category: String) -> Unit,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CategoryMonogramBadge(tx.category)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = tx.merchant,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = PaperInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val meta = buildList {
+                add(tx.category)
+                tx.paymentMethod?.let { add(it) }
+                add(formatTimeOnly(tx.occurredAt))
+            }.joinToString(" · ")
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall,
+                color = PaperMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = formatPhp(tx.amountCentavos),
+            style = MaterialTheme.typography.bodyMedium.merge(TabularStyle),
+            fontWeight = FontWeight.Bold,
+            color = PaperInk,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EditTransactionSheet(
+    tx: TransactionDto,
+    confirmLabel: String,
+    onCancel: () -> Unit,
+    onSave: (merchant: String, category: String) -> Unit,
 ) {
     var merchant by remember(tx.id) { mutableStateOf(tx.merchant) }
     var category by remember(tx.id) { mutableStateOf(tx.category) }
     var validationError by remember(tx.id) { mutableStateOf<String?>(null) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Edit Transaction") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
                 Text(
-                    text = formatPhp(tx.amountCentavos),
+                    text = "Edit Transaction",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    color = PaperInk,
                 )
-                OutlinedTextField(
-                    value = merchant,
-                    onValueChange = { merchant = it },
-                    label = { Text("Merchant") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = category,
-                    onValueChange = { category = it },
-                    label = { Text("Category") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for (preset in COMMON_CATEGORIES) {
-                        FilterChip(
-                            selected = category.trim().equals(preset, ignoreCase = true),
-                            onClick = { category = preset },
-                            label = { Text(preset) },
-                        )
-                    }
-                }
-                validationError?.let { err ->
-                    Text(
-                        text = err,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val m = merchant.trim()
-                    val c = category.trim()
-                    if (m.isEmpty() || c.isEmpty()) {
-                        validationError = "Merchant and category cannot be blank"
-                    } else {
-                        onSaveAndConfirm(m, c)
-                    }
-                },
-            ) {
-                Text("Save & Confirm")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
-}
-
-@Composable
-private fun HistorySummaryScreen(
-    selectedPeriod: SummaryPeriod,
-    summary: SummaryDto?,
-    transactions: List<TransactionDto>,
-    isLoading: Boolean,
-    hasMore: Boolean,
-    onSelectPeriod: (SummaryPeriod) -> Unit,
-    onLoadMore: () -> Unit,
-) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (period in SummaryPeriod.entries) {
-                    FilterChip(
-                        selected = period == selectedPeriod,
-                        onClick = { onSelectPeriod(period) },
-                        label = { Text(period.label) },
-                    )
-                }
-            }
-        }
-
-        if (summary != null) {
-            item {
-                SummaryCard(summary)
-            }
-        }
-
-        if (isLoading && summary == null && transactions.isEmpty()) {
-            item {
-                Box(
-                    modifier = Modifier.fillMaxWidth().padding(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator()
-                }
-            }
-        } else if (!isLoading && transactions.isEmpty()) {
-            item {
-                Text(
-                    text = "No transactions for ${selectedPeriod.label.lowercase()}.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 16.dp),
-                )
-            }
-        }
-
-        items(transactions, key = { it.id }) { tx ->
-            HistoryTransactionCard(tx)
-        }
-
-        if (hasMore) {
-            item {
-                OutlinedButton(
-                    onClick = onLoadMore,
-                    enabled = !isLoading,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (isLoading) "Loading..." else "Load more")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SummaryCard(summary: SummaryDto) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = "Total Spent",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = formatPhp(summary.totalCentavos),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = "${summary.count} expenses · ${summary.pendingReviewCount} pending",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (summary.byCategory.isNotEmpty()) {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                for (entry in summary.byCategory) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "${entry.category} (${entry.count})",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            text = formatPhp(entry.totalCentavos),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HistoryTransactionCard(tx: TransactionDto) {
-    val statusLabel = when (tx.reviewStatus) {
-        ReviewStatus.CONFIRMED -> "Confirmed"
-        ReviewStatus.PENDING_REVIEW -> "Pending"
-        ReviewStatus.DISMISSED -> "Dismissed"
-    }
-
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = tx.merchant,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = formatPhp(tx.amountCentavos),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.bodySmall.merge(TabularStyle),
+                    fontWeight = FontWeight.SemiBold,
+                    color = Terracotta,
                 )
             }
+            Surface(
+                onClick = onCancel,
+                shape = RoundedCornerShape(10.dp),
+                color = PaperSurfaceAlt,
+            ) {
+                Text(
+                    text = "Cancel",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = PaperMuted,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                )
+            }
+        }
 
-            val meta = buildList {
-                add(tx.category)
-                add(statusLabel)
-                tx.paymentMethod?.let { add(it) }
-                add(formatShortDate(tx.occurredAt))
-            }.joinToString(" · ")
-
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                text = meta,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = "Merchant",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = PaperMuted,
             )
+            OutlinedTextField(
+                value = merchant,
+                onValueChange = {
+                    merchant = it
+                    validationError = null
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = PaperSurfaceAlt,
+                    unfocusedContainerColor = PaperSurfaceAlt,
+                    focusedBorderColor = Terracotta,
+                    unfocusedBorderColor = PaperBorder,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
 
-            if (tx.items.isNotEmpty()) {
-                for (item in tx.items) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Category",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = PaperMuted,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                for (preset in COMMON_CATEGORIES) {
+                    val active = category.trim().equals(preset, ignoreCase = true)
+                    Surface(
+                        onClick = { category = preset },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (active) Terracotta else PaperSurfaceAlt,
+                    ) {
+                        Text(
+                            text = preset,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (active) Color.White else PaperInk,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        validationError?.let { err ->
+            Text(
+                text = err,
+                style = MaterialTheme.typography.bodySmall,
+                color = DangerRed,
+            )
+        }
+
+        Button(
+            onClick = {
+                val m = merchant.trim()
+                val c = category.trim()
+                if (m.isEmpty() || c.isEmpty()) {
+                    validationError = "Merchant and category cannot be blank"
+                } else {
+                    onSave(m, c)
+                }
+            },
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Terracotta,
+                contentColor = Color.White,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+        ) {
+            Text(confirmLabel, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun LiveStatusSheet(
+    smsPermissionGranted: Boolean,
+    isConfigured: Boolean,
+    onRequestSmsPermission: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 20.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Auto-Capture Status",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = PaperInk,
+            )
+            Surface(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(10.dp),
+                color = PaperSurfaceAlt,
+            ) {
+                Text(
+                    text = "Done",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = PaperMuted,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                )
+            }
+        }
+
+        PaperCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(if (isConfigured) LiveGreen else AmberWarn),
+                    )
                     Text(
-                        text = "${item.quantity}x ${item.name} — ${formatPhp(item.priceCentavos)}",
+                        text = if (isConfigured) "Connected to Render backend" else "Missing build credentials",
                         style = MaterialTheme.typography.bodySmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.SemiBold,
+                        color = PaperInk,
                     )
                 }
+                Text(
+                    text = if (smsPermissionGranted) {
+                        "SMS auto-capture permission granted (GCash active)."
+                    } else {
+                        "SMS auto-capture permission is not granted yet."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PaperMuted,
+                )
+                Text(
+                    text = "Email receipts forwarded via Cloudflare Worker.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PaperMuted,
+                )
+            }
+        }
+
+        if (!smsPermissionGranted) {
+            Button(
+                onClick = onRequestSmsPermission,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Terracotta,
+                    contentColor = Color.White,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Grant SMS Permission", fontWeight = FontWeight.Bold)
             }
         }
     }

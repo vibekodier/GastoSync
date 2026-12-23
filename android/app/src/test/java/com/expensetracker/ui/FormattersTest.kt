@@ -3,6 +3,8 @@ package com.expensetracker.ui
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
@@ -17,25 +19,47 @@ class FormattersTest {
     }
 
     @Test
-    fun formatShortDateFormatsUtcAndOffsetAndFallsBackOnInvalid() {
+    fun formatShortDateAndTimeFormatUtcAndOffset() {
         val manila = ZoneId.of("Asia/Manila")
         assertEquals("Nov 22, 9:21 AM", formatShortDate("2026-11-22T01:21:03.000Z", manila))
         assertEquals("Nov 22, 9:21 AM", formatShortDate("2026-11-22T09:21:03+08:00", manila))
+        assertEquals("9:21 AM", formatTimeOnly("2026-11-22T01:21:03.000Z", manila))
         assertEquals("not-a-date", formatShortDate("not-a-date", manila))
     }
 
     @Test
-    fun monthRangeHandlesThisMonthAndYearRollover() {
+    fun monthRangeAndTitlesHandleYearRollover() {
         val manila = ZoneId.of("Asia/Manila")
-        val midJanuary = ZonedDateTime.of(2026, 1, 15, 10, 30, 0, 0, manila)
+        val dec2025 = YearMonth.of(2025, 12)
+        val decRange = monthRange(dec2025, manila)
+        assertEquals("2025-12-01T00:00:00+08:00", decRange.fromIso)
+        assertEquals("2026-01-01T00:00:00+08:00", decRange.toIso)
 
-        val thisMonth = monthRange(SummaryPeriod.THIS_MONTH, midJanuary)
-        assertEquals("2026-01-01T00:00:00+08:00", thisMonth.fromIso)
-        assertEquals("2026-02-01T00:00:00+08:00", thisMonth.toIso)
+        val jan2026 = YearMonth.of(2026, 1)
+        val janRange = monthRange(jan2026, manila)
+        assertEquals("2026-01-01T00:00:00+08:00", janRange.fromIso)
+        assertEquals("2026-02-01T00:00:00+08:00", janRange.toIso)
 
-        val lastMonth = monthRange(SummaryPeriod.LAST_MONTH, midJanuary)
-        assertEquals("2025-12-01T00:00:00+08:00", lastMonth.fromIso)
-        assertEquals("2026-01-01T00:00:00+08:00", lastMonth.toIso)
+        assertEquals("December 2025", formatMonthTitle(dec2025))
+        assertEquals("Dec", formatShortMonth(dec2025))
+    }
+
+    @Test
+    fun formatDayGroupHeaderHandlesTodayYesterdaySameYearAndPriorYear() {
+        val manila = ZoneId.of("Asia/Manila")
+        val today = LocalDate.of(2026, 12, 23)
+        assertEquals("Today", formatDayGroupHeader("2026-12-23T01:00:00.000Z", today, manila))
+        assertEquals("Yesterday", formatDayGroupHeader("2026-12-22T08:00:00+08:00", today, manila))
+        assertEquals("Dec 19", formatDayGroupHeader("2026-12-19T08:00:00+08:00", today, manila))
+        assertEquals("Nov 5, 2025", formatDayGroupHeader("2025-11-05T08:00:00+08:00", today, manila))
+    }
+
+    @Test
+    fun manualOccurredAtIsoSupportsTodayAndYesterday() {
+        val manila = ZoneId.of("Asia/Manila")
+        val now = ZonedDateTime.of(2026, 12, 23, 9, 30, 0, 0, manila)
+        assertEquals("2026-12-23T09:30:00+08:00", manualOccurredAtIso(yesterday = false, now = now))
+        assertEquals("2026-12-22T09:30:00+08:00", manualOccurredAtIso(yesterday = true, now = now))
     }
 
     @Test

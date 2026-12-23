@@ -47,3 +47,4 @@
 ## Refactor Pass
 - [x] Baked Android `BuildConfig` (`BACKEND_URL` + `API_KEY` via gitignored `android/local.properties`) and removed in-app Backend Settings dialog + Keystore/`SharedPreferences` boilerplate
 - [x] Manual expense input (`POST /api/transactions` + Android quick-add FAB/dialog) and combined manual + SMS + email integration tests
+- [x] Warm Paper 3-tab Android UI redesign (`Log`, `Review`, `Spending` with `< Month >` backtracking, category breakdown bar, date-grouped timeline, and bottom sheets)
