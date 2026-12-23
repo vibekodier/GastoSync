@@ -228,7 +228,7 @@ export function createInMemoryStore() {
               id: nextTxId++,
               amountCentavos: data.amountCentavos,
               merchant: data.merchant,
-              category: "Uncategorized",
+              category: data.category,
               paymentMethod: data.paymentMethod,
               occurredAt: data.occurredAt,
               reviewStatus: "PENDING_REVIEW",
@@ -253,6 +253,7 @@ export function createInMemoryStore() {
             if (data.paymentEventId !== undefined) tx.paymentEventId = data.paymentEventId;
             if (data.receiptEventId !== undefined) tx.receiptEventId = data.receiptEventId;
             if (data.merchant !== undefined) tx.merchant = data.merchant;
+            if (data.category !== undefined) tx.category = data.category;
             if (data.paymentMethod !== undefined) tx.paymentMethod = data.paymentMethod;
             if (data.occurredAt !== undefined) tx.occurredAt = data.occurredAt;
             addItems(tx.id, data.items?.create ?? []);

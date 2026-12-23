@@ -20,6 +20,7 @@ export const ParsedTransactionSchema = z.object({
   externalRef: z.string().trim().min(1).max(255),
   amountCentavos: z.number().int().positive().max(MAX_INT32),
   merchant: z.string().trim().min(1).max(200),
+  category: z.string().trim().min(1).max(100).optional(),
   paymentMethod: z.string().trim().min(1).max(100).nullable(),
   occurredAt: z.date(),
   items: z.array(ParsedTransactionItemSchema).max(200),

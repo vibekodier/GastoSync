@@ -6,6 +6,7 @@ import type {
   Transaction,
   TransactionItem,
 } from "../generated/prisma/client";
+import { DEFAULT_CATEGORY, resolveTransactionCategory } from "../parsers/categorize";
 import type { ParsedTransaction } from "../parsers/schema";
 
 export type ReceiptSource = Exclude<EventSource, "SMS_GCASH">;
@@ -49,6 +50,7 @@ export interface ReconciliationTx {
       data: {
         amountCentavos: number;
         merchant: string;
+        category: string;
         paymentMethod: string | null;
         occurredAt: Date;
         paymentEventId?: number | null;
@@ -72,6 +74,7 @@ export interface ReconciliationTx {
         paymentEventId?: number;
         receiptEventId?: number;
         merchant?: string;
+        category?: string;
         paymentMethod?: string | null;
         occurredAt?: Date;
         items?: {
@@ -204,6 +207,7 @@ export async function reconcileParsedTransaction(
 
     let action: "CREATED" | "MATCHED";
     let transaction: TransactionWithItems;
+    const category = resolveTransactionCategory(parsed);
 
     if (isPaymentSource(parsed.source)) {
       const paymentTimeMs = parsed.occurredAt.getTime();
@@ -243,6 +247,11 @@ export async function reconcileParsedTransaction(
           data: {
             paymentEventId: rawEventId,
             paymentMethod: "GCash",
+            ...(match.reviewStatus === "PENDING_REVIEW" &&
+            match.category === DEFAULT_CATEGORY &&
+            category !== DEFAULT_CATEGORY
+              ? { category }
+              : {}),
             occurredAt:
               match.reviewStatus === "PENDING_REVIEW" ? parsed.occurredAt : match.occurredAt,
           },
@@ -254,6 +263,7 @@ export async function reconcileParsedTransaction(
           data: {
             amountCentavos: parsed.amountCentavos,
             merchant: parsed.merchant,
+            category,
             paymentMethod: parsed.paymentMethod,
             occurredAt: parsed.occurredAt,
             paymentEventId: rawEventId,
@@ -319,6 +329,9 @@ export async function reconcileParsedTransaction(
             receiptEventId: rawEventId,
             merchant:
               match.reviewStatus === "PENDING_REVIEW" ? parsed.merchant : match.merchant,
+            ...(match.reviewStatus === "PENDING_REVIEW" && category !== DEFAULT_CATEGORY
+              ? { category }
+              : {}),
             items: itemsCreate,
           },
           include: { items: true },
@@ -329,6 +342,7 @@ export async function reconcileParsedTransaction(
           data: {
             amountCentavos: parsed.amountCentavos,
             merchant: parsed.merchant,
+            category,
             paymentMethod: parsed.paymentMethod,
             occurredAt: parsed.occurredAt,
             paymentEventId: null,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { APP_CATEGORIES, normalizeCategory } from "./categorize";
 import { parsePhpToCentavos } from "./helpers";
 import { stripLazadaAds } from "./lazada";
 import {
@@ -116,6 +117,7 @@ const LlmExtractionSchema = z.object({
   externalRef: z.string().trim().min(1).nullable().optional(),
   totalPaid: z.union([z.string(), z.number()]),
   merchant: z.string().trim().min(1),
+  category: z.string().trim().min(1).max(100).nullable().optional(),
   paymentMethod: z.string().trim().min(1).nullable(),
   occurredAt: z.string().trim().min(1).nullable().optional(),
   items: z.array(LlmItemSchema).default([]),
@@ -128,10 +130,11 @@ export type Tier3Result =
 const SYSTEM_PROMPT = [
   "You extract Philippine personal expense receipts into strict JSON.",
   "Return ONLY a single JSON object with keys:",
-  '{ "externalRef": string, "totalPaid": string, "merchant": string, "paymentMethod": string | null, "occurredAt": string | null, "items": [{ "name": string, "quantity": number, "price": string }] }',
+  '{ "externalRef": string, "totalPaid": string, "merchant": string, "category": string | null, "paymentMethod": string | null, "occurredAt": string | null, "items": [{ "name": string, "quantity": number, "price": string }] }',
   "Rules:",
   "- totalPaid MUST be the final Total Paid in PHP (not subtotal, not sum of items, not discount).",
   "- externalRef is the Order ID or GCash Ref no.",
+  `- category MUST be one of: ${APP_CATEGORIES.join(", ")}, or "Uncategorized" if unsure.`,
   "- Use null for paymentMethod if not shown in the receipt.",
   "- Use ISO-8601 string for occurredAt if present in text, otherwise null.",
   "- Ignore product recommendations or ads.",
@@ -239,12 +242,14 @@ export async function parseWithLlmFallback(input: {
 
   const externalRef = extracted.data.externalRef || input.subjectRef?.trim() || null;
   const occurredAt = parseOccurredAt(extracted.data.occurredAt, input.fallbackDate);
+  const normalizedCategory = normalizeCategory(extracted.data.category);
 
   const finalCheck = ParsedTransactionSchema.safeParse({
     source: input.source,
     externalRef,
     amountCentavos,
     merchant: extracted.data.merchant,
+    ...(normalizedCategory ? { category: normalizedCategory } : {}),
     paymentMethod: extracted.data.paymentMethod,
     occurredAt,
     items,

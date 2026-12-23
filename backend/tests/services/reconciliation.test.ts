@@ -144,7 +144,7 @@ function createInMemoryStore() {
               id: nextTxId++,
               amountCentavos: data.amountCentavos,
               merchant: data.merchant,
-              category: "Uncategorized",
+              category: data.category,
               paymentMethod: data.paymentMethod,
               occurredAt: data.occurredAt,
               reviewStatus: "PENDING_REVIEW",
@@ -184,6 +184,7 @@ function createInMemoryStore() {
             if (data.paymentEventId !== undefined) tx.paymentEventId = data.paymentEventId;
             if (data.receiptEventId !== undefined) tx.receiptEventId = data.receiptEventId;
             if (data.merchant !== undefined) tx.merchant = data.merchant;
+            if (data.category !== undefined) tx.category = data.category;
             if (data.paymentMethod !== undefined) tx.paymentMethod = data.paymentMethod;
             if (data.occurredAt !== undefined) tx.occurredAt = data.occurredAt;
 
@@ -748,5 +749,65 @@ describe("ingestSms & ingestEmail end-to-end orchestration", () => {
     expect(succeeded.outcome).toBe("CREATED");
     expect(rawEvents).toHaveLength(2);
     expect(transactions).toHaveLength(1);
+    expect(transactions[0]?.category).toBe("Shopping");
+  });
+
+  it("refines a PENDING_REVIEW SMS category when a matching email receipt has specific items, without overwriting CONFIRMED", async () => {
+    const { store, transactions } = createInMemoryStore();
+
+    const sms = await ingestSms(store, {
+      rawSms:
+        "Your payment of 350 pesos to ShopeePay has been successfully processed on 11-22-26 09:21:03 AM. Ref no. CAT001.",
+      receivedAt: new Date("2026-11-22T01:21:05.000Z"),
+    });
+    expect(sms.outcome).toBe("CREATED");
+    if (sms.outcome === "CREATED") {
+      expect(sms.transaction.category).toBe("Shopping");
+    }
+
+    const email = [
+      "From: Shopee <info@mail.shopee.ph>",
+      "Subject: Your order #241122HEALTH1 has been delivered",
+      "Message-ID: <health-1@mail.shopee.ph>",
+      "Date: Sun, 22 Nov 2026 10:00:00 +0800",
+      "Content-Type: text/html; charset=utf-8",
+      "",
+      "<div>Order ID: 241122HEALTH1</div><div>Biogesic Paracetamol 500mg x1 ₱350.00</div><div>Total Payment: ₱350.00</div>",
+    ].join("\r\n");
+
+    const matched = await ingestEmail(store, { rawEmail: email });
+    expect(matched.outcome).toBe("MATCHED");
+    if (matched.outcome === "MATCHED") {
+      expect(matched.transaction.category).toBe("Health");
+    }
+
+    // Confirmed transaction keeps user-edited category when receipt arrives later
+    const confirmedSms = await ingestSms(store, {
+      rawSms:
+        "Your payment of 400 pesos to ShopeePay has been successfully processed on 11-23-26 09:21:03 AM. Ref no. CAT002.",
+      receivedAt: new Date("2026-11-23T01:21:05.000Z"),
+    });
+    if (confirmedSms.outcome === "CREATED") {
+      const tx = transactions.find((t) => t.id === confirmedSms.transaction.id);
+      if (tx) {
+        tx.reviewStatus = "CONFIRMED";
+        tx.category = "Bills";
+      }
+    }
+
+    const email2 = [
+      "From: Shopee <info@mail.shopee.ph>",
+      "Subject: Your order #241123CONF1 has been delivered",
+      "Message-ID: <conf-1@mail.shopee.ph>",
+      "Date: Mon, 23 Nov 2026 10:00:00 +0800",
+      "Content-Type: text/html; charset=utf-8",
+      "",
+      "<div>Order ID: 241123CONF1</div><div>Biogesic Paracetamol 500mg x1 ₱400.00</div><div>Total Payment: ₱400.00</div>",
+    ].join("\r\n");
+    const matchedConfirmed = await ingestEmail(store, { rawEmail: email2 });
+    expect(matchedConfirmed.outcome).toBe("MATCHED");
+    if (matchedConfirmed.outcome === "MATCHED") {
+      expect(matchedConfirmed.transaction.category).toBe("Bills");
+    }
   });
 });

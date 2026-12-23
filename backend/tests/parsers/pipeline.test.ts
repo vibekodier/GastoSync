@@ -40,6 +40,7 @@ describe("parseEmailPipeline", () => {
     if (result.status === "PARSED") {
       expect(result.tier).toBe(2);
       expect(result.transaction.amountCentavos).toBe(50500);
+      expect(result.transaction.category).toBe("Shopping");
     }
     expect(completeJson).not.toHaveBeenCalled();
   });
@@ -75,6 +76,7 @@ describe("parseEmailPipeline", () => {
       expect(result.transaction.externalRef).toBe("241122XYZ999");
       expect(result.transaction.amountCentavos).toBe(62000);
       expect(result.transaction.paymentMethod).toBe("ShopeePay");
+      expect(result.transaction.category).toBe("Shopping");
     }
   });
 
@@ -105,6 +107,7 @@ describe("parseSmsPipeline", () => {
     if (result.status === "PARSED") {
       expect(result.tier).toBe(2);
       expect(result.transaction.amountCentavos).toBe(50500);
+      expect(result.transaction.category).toBe("Shopping");
     }
     expect(completeJson).not.toHaveBeenCalled();
   });
@@ -165,6 +168,7 @@ describe("parseSmsPipeline", () => {
         expect(result.tier).toBe(3);
         expect(result.transaction.amountCentavos).toBe(75000);
         expect(result.transaction.externalRef).toBe("GC998877");
+        expect(result.transaction.category).toBe("Food");
       }
     }
     expect(completeJson).toHaveBeenCalledTimes(formats.length);

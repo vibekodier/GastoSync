@@ -1,3 +1,4 @@
+import { resolveTransactionCategory } from "./categorize";
 import { checkEmailAllowlist, type EmailSource } from "./gatekeeper";
 import { parseGcashSms } from "./gcash";
 import { decodeMimeEmail, type DecodedEmail } from "./mimeDecoder";
@@ -46,7 +47,12 @@ export async function parseEmailPipeline(
   });
 
   if (tier2) {
-    return { status: "PARSED", tier: 2, transaction: tier2, decoded };
+    return {
+      status: "PARSED",
+      tier: 2,
+      transaction: { ...tier2, category: resolveTransactionCategory(tier2) },
+      decoded,
+    };
   }
 
   if (!options?.llmClient) {
@@ -68,7 +74,15 @@ export async function parseEmailPipeline(
   });
 
   if (tier3.ok) {
-    return { status: "PARSED", tier: 3, transaction: tier3.transaction, decoded };
+    return {
+      status: "PARSED",
+      tier: 3,
+      transaction: {
+        ...tier3.transaction,
+        category: resolveTransactionCategory(tier3.transaction),
+      },
+      decoded,
+    };
   }
 
   return {
@@ -98,7 +112,11 @@ export async function parseSmsPipeline(
 
   const tier2 = parseGcashSms(trimmed);
   if (tier2) {
-    return { status: "PARSED", tier: 2, transaction: tier2 };
+    return {
+      status: "PARSED",
+      tier: 2,
+      transaction: { ...tier2, category: resolveTransactionCategory(tier2) },
+    };
   }
 
   if (!SMS_PAYMENT_SIGNAL.test(trimmed) || !SMS_AMOUNT_OR_REF_SIGNAL.test(trimmed)) {
@@ -120,7 +138,14 @@ export async function parseSmsPipeline(
   });
 
   if (tier3.ok) {
-    return { status: "PARSED", tier: 3, transaction: tier3.transaction };
+    return {
+      status: "PARSED",
+      tier: 3,
+      transaction: {
+        ...tier3.transaction,
+        category: resolveTransactionCategory(tier3.transaction),
+      },
+    };
   }
 
   return { status: "FAILED", reason: tier3.error };

@@ -444,7 +444,7 @@ describe("Manual + Automatic SMS/Email combined workflow", () => {
       count: 3,
       pendingReviewCount: 2,
       byCategory: [
-        { category: "Uncategorized", totalCentavos: 170500, count: 2 },
+        { category: "Shopping", totalCentavos: 170500, count: 2 },
         { category: "Food", totalCentavos: 25000, count: 1 },
       ],
     });
@@ -466,7 +466,7 @@ describe("Manual + Automatic SMS/Email combined workflow", () => {
       count: 3,
       pendingReviewCount: 1,
       byCategory: [
-        { category: "Uncategorized", totalCentavos: 120000, count: 1 },
+        { category: "Shopping", totalCentavos: 120000, count: 1 },
         { category: "Food", totalCentavos: 75500, count: 2 },
       ],
     });

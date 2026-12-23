@@ -246,4 +246,50 @@ describe("parseWithLlmFallback", () => {
       error: "LLM call failed: LLM HTTP 429",
     });
   });
+
+  it("preserves normalized app categories and omits unknown categories for keyword fallback", async () => {
+    const valid = await parseWithLlmFallback({
+      source: "SMS_GCASH",
+      text: "You paid P200 to Clinic. Ref 123.",
+      fallbackDate: new Date("2026-11-22T00:00:00.000Z"),
+      llmClient: {
+        completeJson: vi.fn().mockResolvedValue(
+          JSON.stringify({
+            externalRef: "123",
+            totalPaid: "200.00",
+            merchant: "Local Vet",
+            category: "  other ",
+            paymentMethod: "GCash",
+            items: [],
+          }),
+        ),
+      },
+    });
+    expect(valid.ok).toBe(true);
+    if (valid.ok) {
+      expect(valid.transaction.category).toBe("Other");
+    }
+
+    const unknown = await parseWithLlmFallback({
+      source: "SMS_GCASH",
+      text: "You paid P200 to Jollibee. Ref 124.",
+      fallbackDate: new Date("2026-11-22T00:00:00.000Z"),
+      llmClient: {
+        completeJson: vi.fn().mockResolvedValue(
+          JSON.stringify({
+            externalRef: "124",
+            totalPaid: "200.00",
+            merchant: "Jollibee",
+            category: "Fast Food",
+            paymentMethod: "GCash",
+            items: [],
+          }),
+        ),
+      },
+    });
+    expect(unknown.ok).toBe(true);
+    if (unknown.ok) {
+      expect(unknown.transaction.category).toBeUndefined();
+    }
+  });
 });
