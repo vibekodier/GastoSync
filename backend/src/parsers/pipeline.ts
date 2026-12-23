@@ -21,7 +21,7 @@ const SMS_BLOCKED_SENSITIVE_OR_NON_EXPENSE =
 const SMS_PAYMENT_SIGNAL = /\b(?:payment|paid)\b/i;
 
 const SMS_AMOUNT_OR_REF_SIGNAL =
-  /(?:(?:₱|PHP|PhP|P)\s*\d|\b\d[\d,]*(?:\.\d{1,2})?\s*pesos?\b|Ref(?:\s*no\.?|\s*#)\s*[A-Za-z0-9]+)/i;
+  /(?:(?:₱|PHP|PhP|P)\s*\d|\b\d[\d,]*(?:\.\d{1,2})?\s*pesos?\b|Ref\.?(?:\s*no\.?|\s*#)\s*[A-Za-z0-9]+)/i;
 
 /**
  * Full 3-tier email parsing pipeline:

@@ -76,6 +76,15 @@ class SmsFilterTest {
     }
 
     @Test
+    fun parsesPPrefixedAmountAndRefPeriodNoFormat() {
+        val sms =
+            "Your payment of P162.13 to TikTok Repaymen has been successfully processed on 12-23-26 11:03:12 AM. Ref. No. 076021405"
+        assertTrue(SmsFilter.shouldUploadSms("GCash", sms))
+        assertEquals("076021405", SmsFilter.extractRefNo(sms))
+        assertEquals("sms_gcash_ref_076021405", SmsFilter.buildIdempotencyKey(sms, 1_000L))
+    }
+
+    @Test
     fun formatsIsoUtcTimestamp() {
         assertEquals("1970-01-01T00:00:00Z", SmsFilter.formatIsoUtc(0L))
     }

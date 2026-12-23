@@ -6,7 +6,7 @@
 - **Email Ingestion ($0):** Gmail filter auto-forwarding → Cloudflare Email Worker → `POST /api/ingest/email`.
 
 ## Verified Real-Data Rules (Do Not Break)
-- **GCash SMS (`SMS_GCASH`):** Format `"Your payment of 505 pesos to TikTok repayment has been successfully processed on 11-22-26 09:21:03 AM. Ref no. 012XXXXX."` — uses `pesos` (NO `₱`/`PHP`), has `Ref no.` as `externalRef`.
+- **GCash SMS (`SMS_GCASH`):** Format `"Your payment of 505 pesos to TikTok repayment has been successfully processed on 11-22-26 09:21:03 AM. Ref no. 012XXXXX."` — uses `pesos` (NO `₱`/`PHP`), has `Ref no.` as `externalRef`. Also observed `"Your payment of P162.13 to TikTok Repaymen has been successfully processed on 12-23-26 11:03:12 AM. Ref. No. 076021405"` — uses `P`-prefixed amount and `Ref. No.` (period after `Ref`).
 - **Shopee (`GMAIL_SHOPEE`, `info@mail.shopee.ph`):** `quoted-printable` HTML. Subject allowlist ONLY: `Your order #<ID> has been delivered` (and optionally `Your payment has been confirmed`). Ignore `Have you received`, `want to hear from you`, security emails. Dedup by Order ID. Contains `Shopee Voucher Discount` (do NOT block word `voucher`).
 - **Lazada (`GMAIL_LAZADA`, `noreply@support.lazada.com.ph`):** `quoted-printable` HTML. Subject allowlist: `Order Being Processed #<ID>`. Has `Paid by: Cash On Delivery` / payment method. **Stop parsing before `"Don't Forget To Buy These"`** (embedded product ads).
 - **TikTok Shop (`GMAIL_TIKTOK`, `no-reply@shop.tiktok.com`):** 8bit UTF-8 HTML. Subject allowlist: `Your order is confirmed!`. Has `Order ID`, items, subtotal, delivery, total. No payment method shown.
@@ -48,3 +48,4 @@
 - [x] Baked Android `BuildConfig` (`BACKEND_URL` + `API_KEY` via gitignored `android/local.properties`) and removed in-app Backend Settings dialog + Keystore/`SharedPreferences` boilerplate
 - [x] Manual expense input (`POST /api/transactions` + Android quick-add FAB/dialog) and combined manual + SMS + email integration tests
 - [x] Warm Paper 3-tab Android UI redesign (`Log`, `Review`, `Spending` with `< Month >` backtracking, category breakdown bar, date-grouped timeline, and bottom sheets)
+- [x] Fixed GCash SMS parser & Android `SmsFilter` for `"Ref. No."` (period after `Ref`) + `P`-prefixed amounts

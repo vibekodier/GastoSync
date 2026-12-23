@@ -33,12 +33,12 @@ object SmsFilter {
     )
 
     private val AMOUNT_OR_REF_SIGNAL = Regex(
-        """(?:(?:₱|PHP|PhP|P)\s*\d|\b\d[\d,]*(?:\.\d{1,2})?\s*pesos?\b|Ref(?:\s*no\.?|\s*#)\s*[A-Za-z0-9]+)""",
+        """(?:(?:₱|PHP|PhP|P)\s*\d|\b\d[\d,]*(?:\.\d{1,2})?\s*pesos?\b|Ref\.?(?:\s*no\.?|\s*#)\s*[A-Za-z0-9]+)""",
         RegexOption.IGNORE_CASE,
     )
 
     private val REF_NO_PATTERN = Regex(
-        """Ref(?:\s*no\.?|\s*#)\s*([A-Za-z0-9]+)""",
+        """Ref\.?(?:\s*no\.?|\s*#)\s*([A-Za-z0-9]+)""",
         RegexOption.IGNORE_CASE,
     )
 

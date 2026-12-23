@@ -31,6 +31,23 @@ describe("parseGcashSms", () => {
     expect(result?.occurredAt.toISOString()).toBe("2026-12-01T12:05:10.000Z");
   });
 
+  it("parses P-prefixed amount with 'Ref. No.' (period after Ref)", () => {
+    const sms =
+      "Your payment of P162.13 to TikTok Repaymen has been successfully processed on 12-23-26 11:03:12 AM. Ref. No. 076021405";
+
+    const result = parseGcashSms(sms);
+
+    expect(result).toEqual({
+      source: "SMS_GCASH",
+      externalRef: "076021405",
+      amountCentavos: 16213,
+      merchant: "TikTok Repaymen",
+      paymentMethod: "GCash",
+      occurredAt: new Date("2026-12-23T03:03:12.000Z"),
+      items: [],
+    });
+  });
+
   it("returns null for non-payment GCash messages (OTP, incoming transfer, promo)", () => {
     const nonPayments = [
       "Never share your OTP. Your authentication code is 123456.",
