@@ -1,8 +1,45 @@
-# Expense Tracker
+<img src="android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="GastoSync icon" width="72" />
+
+# GastoSync
 
 A **$0-budget**, self-hosted personal expense tracker that automatically captures payment SMS notifications and online shopping email receipts, reconciles duplicates across channels, categorizes transactions, and pairs with a sideloaded Android app.
 
 Built around Philippine payment and shopping formats (`PHP` / `₱` stored as exact integer centavos).
+
+---
+
+## Why I Built This
+
+Manual expense tracking always falls apart after a week or two—especially when spending is split between cash, e-wallet SMS confirmations, and online shopping emails. Generic budgeting apps rarely parse Philippine formats cleanly (e.g., `pesos`, `P`-prefixed amounts, `Ref. No.`, and Shopee/Lazada/TikTok Shop receipts), and I did not want a paid subscription or a fragile Google OAuth setup whose token expires every 7 days.
+
+GastoSync automates the boring capture step using free infrastructure I own: SMS is filtered on-device and queued reliably, receipts are pulled automatically from Gmail, duplicates get merged into one transaction, and I only spend a few seconds confirming or tagging what needs review.
+
+---
+
+## Screenshots
+
+| Log | Review | Spending |
+| --- | --- | --- |
+| *Add `docs/screenshots/log.png`* | *Add `docs/screenshots/review.png`* | *Add `docs/screenshots/spending.png`* |
+| Quick manual entry (`₱` amount, payment method, date, category) | Pending inbox for SMS & Gmail captures, quick triage, and `Scan Past` | Monthly total, daily average, category filters, search, and timeline |
+
+> Drop 3 on-device screenshots into `docs/screenshots/` and replace the italic placeholders with Markdown image tags (e.g., `![Log screen](docs/screenshots/log.png)`).
+
+---
+
+## Design Decisions & Tradeoffs
+
+1. **3-tier parsing (Gatekeeper → Deterministic Regex/HTML → Optional LLM fallback)**
+   - **Why:** Most receipts and payment alerts follow predictable formats. Filtering by sender/subject allowlist first and parsing deterministically keeps ingestion fast, free, predictable, and easy to unit-test. An optional OpenAI-compatible LLM (defaulting to free Gemini AI Studio) only runs when `LLM_API_KEY` is set and Tier 2 cannot parse an event.
+   - **Tradeoff:** If a merchant changes its email or SMS template, Tier 2 needs a parser update (and strict Zod validation still guards Tier 3 output).
+
+2. **Cross-channel reconciliation & `RawEvent` idempotency**
+   - **Why:** A single online purchase can trigger both a payment SMS and a shopping receipt email, and mobile retries can resend the same event. Storing every accepted payload in `raw_events` with `idempotencyKey` and unique `(source, externalRef)` lets retries no-op and links both events onto one `Transaction` (`paymentEventId` + `receiptEventId`). Deleting a `Transaction` keeps its `RawEvent` rows intact so future backfills do not re-add it.
+   - **Tradeoff:** Extra schema and reconciliation logic compared to inserting rows directly, and currently deleting a transaction intentionally prevents automatic re-import of that exact event.
+
+3. **$0 self-hosted stack (Neon + Render Free + Google Apps Script + sideloaded APK)**
+   - **Why:** Keeps running costs at **$0/month**, avoids Google OAuth's 7-day testing token expiry for Gmail access, and avoids Google Play Store SMS permission restrictions by sideloading the APK directly.
+   - **Tradeoff:** Render's free web service sleeps after ~15 min idle (~30–60s cold starts, handled by `WorkManager` retries and a 45s Android timeout); `BuildConfig` bakes `BACKEND_URL` and `API_KEY` into the APK so the APK itself must stay private; and current Tier 2 parsers target GCash / `2882` SMS plus Shopee, Lazada, and TikTok Shop receipts.
 
 ---
 
