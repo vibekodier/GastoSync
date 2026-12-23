@@ -41,21 +41,33 @@ class MainActivity : ComponentActivity() {
                 val vm: ExpenseTrackerViewModel = viewModel()
                 val uiState by vm.uiState.collectAsState()
 
-                fun hasSmsPermission(): Boolean =
+                fun hasReceiveSmsPermission(): Boolean =
                     ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) ==
                         PackageManager.PERMISSION_GRANTED
 
-                var smsPermissionGranted by remember { mutableStateOf(hasSmsPermission()) }
-                val permissionLauncher = rememberLauncherForActivityResult(
+                fun hasReadSmsPermission(): Boolean =
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) ==
+                        PackageManager.PERMISSION_GRANTED
+
+                var smsPermissionGranted by remember { mutableStateOf(hasReceiveSmsPermission()) }
+                var readSmsPermissionGranted by remember { mutableStateOf(hasReadSmsPermission()) }
+
+                val receiveSmsLauncher = rememberLauncherForActivityResult(
                     contract = ActivityResultContracts.RequestPermission(),
                 ) { granted ->
                     smsPermissionGranted = granted
+                }
+                val readSmsLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission(),
+                ) { granted ->
+                    readSmsPermissionGranted = granted
                 }
 
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
-                            smsPermissionGranted = hasSmsPermission()
+                            smsPermissionGranted = hasReceiveSmsPermission()
+                            readSmsPermissionGranted = hasReadSmsPermission()
                         }
                     }
                     lifecycleOwner.lifecycle.addObserver(observer)
@@ -65,9 +77,16 @@ class MainActivity : ComponentActivity() {
                 ExpenseTrackerApp(
                     uiState = uiState,
                     smsPermissionGranted = smsPermissionGranted,
+                    readSmsPermissionGranted = readSmsPermissionGranted,
                     onRequestSmsPermission = {
-                        permissionLauncher.launch(Manifest.permission.RECEIVE_SMS)
+                        receiveSmsLauncher.launch(Manifest.permission.RECEIVE_SMS)
                     },
+                    onRequestReadSmsPermission = {
+                        readSmsLauncher.launch(Manifest.permission.READ_SMS)
+                    },
+                    onStartSmsScan = vm::startSmsScan,
+                    onCancelSmsScan = vm::cancelSmsScan,
+                    onClearSmsScanResult = vm::clearSmsScanResult,
                     onSelectTab = vm::selectTab,
                     onRefresh = vm::refreshAll,
                     onClearError = vm::clearError,

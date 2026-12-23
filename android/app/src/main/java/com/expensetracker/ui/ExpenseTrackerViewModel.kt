@@ -11,14 +11,21 @@ import com.expensetracker.data.ReviewStatus
 import com.expensetracker.data.SummaryDto
 import com.expensetracker.data.TransactionDto
 import com.expensetracker.data.TransactionPatchRequest
+import com.expensetracker.sms.SmsBackfillScanner
+import com.expensetracker.sms.SmsScanSummary
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 val COMMON_CATEGORIES = listOf(
     "Food",
@@ -39,6 +46,15 @@ enum class AppTab(val label: String) {
     SPENDING("Spending"),
 }
 
+data class SmsScanUiState(
+    val isScanning: Boolean = false,
+    val rangeLabel: String? = null,
+    val current: Int = 0,
+    val total: Int = 0,
+    val summary: SmsScanSummary? = null,
+    val errorMessage: String? = null,
+)
+
 data class ExpenseTrackerUiState(
     val selectedTab: AppTab = AppTab.LOG,
     val config: BackendConfig = BackendConfig("", ""),
@@ -53,6 +69,7 @@ data class ExpenseTrackerUiState(
     val summary: SummaryDto? = null,
     val historyTransactions: List<TransactionDto> = emptyList(),
     val historyNextCursor: String? = null,
+    val smsScan: SmsScanUiState = SmsScanUiState(),
     val toastMessage: String? = null,
     val errorMessage: String? = null,
 )
@@ -62,6 +79,7 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
         ExpenseTrackerUiState(config = AppConfig.read()),
     )
     val uiState: StateFlow<ExpenseTrackerUiState> = _uiState.asStateFlow()
+    private var smsScanJob: Job? = null
 
     init {
         if (_uiState.value.config.isConfigured) {
@@ -358,6 +376,160 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
                 _uiState.update { it.copy(isLoadingHistory = false, errorMessage = e.message) }
             }
         }
+    }
+
+    fun startSmsScan(startDate: LocalDate, endDateInclusive: LocalDate) {
+        if (_uiState.value.smsScan.isScanning) return
+
+        val client = createClientOrNull() ?: run {
+            _uiState.update {
+                it.copy(
+                    smsScan = SmsScanUiState(
+                        errorMessage = "Missing BACKEND_URL or API_KEY in android/local.properties",
+                    ),
+                )
+            }
+            return
+        }
+
+        val range = try {
+            SmsBackfillScanner.toMillisRange(startDate, endDateInclusive)
+        } catch (e: IllegalArgumentException) {
+            _uiState.update { it.copy(smsScan = SmsScanUiState(errorMessage = e.message)) }
+            return
+        }
+
+        val fmt = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+        val label = if (startDate == endDateInclusive) {
+            fmt.format(startDate)
+        } else {
+            "${fmt.format(startDate)} – ${fmt.format(endDateInclusive)}"
+        }
+
+        _uiState.update {
+            it.copy(
+                smsScan = SmsScanUiState(
+                    isScanning = true,
+                    rangeLabel = label,
+                ),
+            )
+        }
+
+        smsScanJob = viewModelScope.launch {
+            var latestSummary: SmsScanSummary? = null
+            try {
+                val candidates = withContext(Dispatchers.IO) {
+                    SmsBackfillScanner.queryMatchingSms(
+                        contentResolver = getApplication<Application>().contentResolver,
+                        fromMillis = range.fromMillis,
+                        toMillis = range.toMillis,
+                    )
+                }
+
+                if (candidates.isEmpty()) {
+                    _uiState.update {
+                        it.copy(
+                            smsScan = SmsScanUiState(
+                                isScanning = false,
+                                rangeLabel = label,
+                                summary = SmsScanSummary(totalMatched = 0),
+                            ),
+                        )
+                    }
+                    return@launch
+                }
+
+                latestSummary = SmsScanSummary(totalMatched = candidates.size)
+                _uiState.update {
+                    it.copy(
+                        smsScan = it.smsScan.copy(
+                            current = 0,
+                            total = candidates.size,
+                            summary = latestSummary,
+                        ),
+                    )
+                }
+
+                val finalSummary = SmsBackfillScanner.runBackfill(
+                    candidates = candidates,
+                    onProgress = { progress ->
+                        latestSummary = progress.summary
+                        _uiState.update {
+                            it.copy(
+                                smsScan = it.smsScan.copy(
+                                    current = progress.current,
+                                    total = progress.total,
+                                    summary = progress.summary,
+                                ),
+                            )
+                        }
+                    },
+                    upload = { rawSms, receivedAtIso, idempotencyKey ->
+                        withContext(Dispatchers.IO) {
+                            val res = client.ingestSms(rawSms, receivedAtIso, idempotencyKey)
+                            res.outcome to res.reason
+                        }
+                    },
+                )
+                latestSummary = finalSummary
+                _uiState.update {
+                    it.copy(
+                        smsScan = SmsScanUiState(
+                            isScanning = false,
+                            rangeLabel = label,
+                            current = finalSummary.totalMatched,
+                            total = finalSummary.totalMatched,
+                            summary = finalSummary,
+                        ),
+                    )
+                }
+                if (finalSummary.added > 0 || finalSummary.matched > 0) {
+                    refreshAll()
+                }
+            } catch (_: CancellationException) {
+                val partial = latestSummary?.copy(cancelled = true)
+                _uiState.update {
+                    it.copy(
+                        smsScan = it.smsScan.copy(
+                            isScanning = false,
+                            summary = partial,
+                        ),
+                    )
+                }
+                if (partial != null && (partial.added > 0 || partial.matched > 0)) {
+                    refreshAll()
+                }
+            } catch (_: SecurityException) {
+                _uiState.update {
+                    it.copy(
+                        smsScan = SmsScanUiState(
+                            isScanning = false,
+                            rangeLabel = label,
+                            errorMessage = "READ_SMS permission is required to scan past SMS.",
+                        ),
+                    )
+                }
+            } catch (e: IllegalArgumentException) {
+                _uiState.update {
+                    it.copy(
+                        smsScan = SmsScanUiState(
+                            isScanning = false,
+                            rangeLabel = label,
+                            errorMessage = e.message,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun cancelSmsScan() {
+        smsScanJob?.cancel()
+    }
+
+    fun clearSmsScanResult() {
+        if (_uiState.value.smsScan.isScanning) return
+        _uiState.update { it.copy(smsScan = SmsScanUiState()) }
     }
 
     private fun createClientOrNull() = try {
