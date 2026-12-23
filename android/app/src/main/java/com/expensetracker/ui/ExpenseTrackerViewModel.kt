@@ -48,7 +48,7 @@ enum class AppTab(val label: String) {
 }
 
 enum class BackfillSource(val label: String) {
-    SMS("GCash SMS"),
+    SMS("SMS"),
     GMAIL("Gmail"),
 }
 

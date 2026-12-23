@@ -1163,12 +1163,12 @@ private data class SourceBadgeStyle(
 
 private fun sourceBadgeStyle(tx: TransactionDto): SourceBadgeStyle = when {
     tx.paymentEventId != null && tx.receiptEventId != null -> SourceBadgeStyle(
-        label = "GCash + Receipt",
+        label = "SMS + Receipt",
         bg = MatchedBadgeBg,
         text = MatchedBadgeText,
     )
     tx.paymentEventId != null -> SourceBadgeStyle(
-        label = "GCash SMS",
+        label = "SMS",
         bg = SmsBadgeBg,
         text = SmsBadgeText,
     )
@@ -1447,7 +1447,7 @@ private fun ReviewScreen(
                                         color = PaperInk,
                                     )
                                     Text(
-                                        text = "New GCash SMS and shopping receipts will show up here automatically.",
+                                        text = "New payment SMS and shopping receipts will show up here automatically.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = PaperMuted,
                                         textAlign = TextAlign.Center,
@@ -2526,7 +2526,7 @@ private fun LiveStatusSheet(
                 }
                 Text(
                     text = if (smsPermissionGranted) {
-                        "SMS auto-capture permission granted (GCash active)."
+                        "SMS auto-capture permission granted (active)."
                     } else {
                         "SMS auto-capture permission is not granted yet."
                     },
@@ -2680,7 +2680,7 @@ private fun ScanPastSheet(
             }
         }
 
-        // Warm Paper segmented toggle: GCash SMS | Gmail
+        // Warm Paper segmented toggle: SMS | Gmail
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2715,7 +2715,7 @@ private fun ScanPastSheet(
 
         if (selectedSource == BackfillSource.SMS) {
             Text(
-                text = "Only GCash / 2882 outgoing expense SMS are read and uploaded. OTPs, MPINs, incoming transfers, and personal texts stay on-device.",
+                text = "Only outgoing e-wallet / payment SMS are read and uploaded. OTPs, MPINs, incoming transfers, and personal texts stay on-device.",
                 style = MaterialTheme.typography.bodySmall,
                 color = PaperMuted,
             )
@@ -2866,7 +2866,7 @@ private fun ScanPastSheet(
                     val progressText = when {
                         selectedSource == BackfillSource.GMAIL -> "Scanning Gmail receipts..."
                         activeScanState.total > 0 -> "Scanning ${activeScanState.current} / ${activeScanState.total}..."
-                        else -> "Reading matching GCash SMS..."
+                        else -> "Reading matching payment SMS..."
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2940,7 +2940,7 @@ private fun ScanPastSheet(
                 rangeLabel = activeScanState.rangeLabel,
                 summary = summary,
                 emptyMessage = if (selectedSource == BackfillSource.SMS) {
-                    "No matching GCash expense SMS found in this date range."
+                    "No matching payment SMS found in this date range."
                 } else {
                     "No matching receipt emails found in this date range."
                 },
