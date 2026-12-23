@@ -18,6 +18,6 @@ services:
       - key: LLM_API_URL
         value: https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
       - key: LLM_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.5-flash-lite
       - key: LLM_API_KEY
         sync: false
