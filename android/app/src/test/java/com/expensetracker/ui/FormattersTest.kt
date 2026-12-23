@@ -1,6 +1,7 @@
 package com.expensetracker.ui
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -35,5 +36,23 @@ class FormattersTest {
         val lastMonth = monthRange(SummaryPeriod.LAST_MONTH, midJanuary)
         assertEquals("2025-12-01T00:00:00+08:00", lastMonth.fromIso)
         assertEquals("2026-01-01T00:00:00+08:00", lastMonth.toIso)
+    }
+
+    @Test
+    fun parsePhpToCentavosHandlesValidAndRejectsInvalidInputs() {
+        assertEquals(50500L, parsePhpToCentavos("505"))
+        assertEquals(50550L, parsePhpToCentavos("505.5"))
+        assertEquals(125075L, parsePhpToCentavos("1,250.75"))
+        assertEquals(8905L, parsePhpToCentavos("₱ 89.05"))
+        assertEquals(12000L, parsePhpToCentavos("PHP 120.00"))
+
+        assertNull(parsePhpToCentavos(""))
+        assertNull(parsePhpToCentavos("   "))
+        assertNull(parsePhpToCentavos("0"))
+        assertNull(parsePhpToCentavos("0.00"))
+        assertNull(parsePhpToCentavos("-5"))
+        assertNull(parsePhpToCentavos("12.345"))
+        assertNull(parsePhpToCentavos("abc"))
+        assertNull(parsePhpToCentavos("99999999999"))
     }
 }

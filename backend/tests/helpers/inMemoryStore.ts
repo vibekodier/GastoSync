@@ -121,6 +121,22 @@ export function createInMemoryStore() {
           .map(hydrate);
       },
 
+      async create({ data }) {
+        const created: Transaction = {
+          id: nextTxId++,
+          amountCentavos: data.amountCentavos,
+          merchant: data.merchant,
+          category: data.category,
+          paymentMethod: data.paymentMethod,
+          occurredAt: data.occurredAt,
+          reviewStatus: data.reviewStatus,
+          paymentEventId: null,
+          receiptEventId: null,
+        };
+        transactions.push(created);
+        return hydrate(created);
+      },
+
       async update({ where, data }) {
         const tx = transactions.find((t) => t.id === where.id);
         if (!tx) throw makeKnownError("P2025");

@@ -157,6 +157,34 @@ data class IngestSmsResult(
     }
 }
 
+data class CreateTransactionRequest(
+    val amountCentavos: Long,
+    val merchant: String,
+    val category: String,
+    val paymentMethod: String? = null,
+    val occurredAtIso: String? = null,
+) {
+    init {
+        require(amountCentavos in 1L..Int.MAX_VALUE.toLong()) {
+            "amountCentavos must be a positive 32-bit integer"
+        }
+        require(merchant.trim().isNotEmpty()) {
+            "merchant must not be blank"
+        }
+        require(category.trim().isNotEmpty()) {
+            "category must not be blank"
+        }
+    }
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("amountCentavos", amountCentavos)
+        put("merchant", merchant.trim())
+        put("category", category.trim())
+        paymentMethod?.trim()?.takeIf { it.isNotEmpty() }?.let { put("paymentMethod", it) }
+        occurredAtIso?.trim()?.takeIf { it.isNotEmpty() }?.let { put("occurredAt", it) }
+    }
+}
+
 data class TransactionPatchRequest(
     val merchant: String? = null,
     val category: String? = null,

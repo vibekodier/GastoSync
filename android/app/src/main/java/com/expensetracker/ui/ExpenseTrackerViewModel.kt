@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.expensetracker.data.ApiException
 import com.expensetracker.data.AppConfig
 import com.expensetracker.data.BackendConfig
+import com.expensetracker.data.CreateTransactionRequest
 import com.expensetracker.data.ReviewStatus
 import com.expensetracker.data.SummaryDto
 import com.expensetracker.data.TransactionDto
@@ -41,6 +42,7 @@ data class ExpenseTrackerUiState(
     val pendingTransactions: List<TransactionDto> = emptyList(),
     val pendingNextCursor: String? = null,
     val busyTransactionIds: Set<Int> = emptySet(),
+    val isCreatingTransaction: Boolean = false,
     val selectedPeriod: SummaryPeriod = SummaryPeriod.THIS_MONTH,
     val isLoadingHistory: Boolean = false,
     val summary: SummaryDto? = null,
@@ -111,6 +113,47 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
                 _uiState.update { it.copy(isLoadingPending = false, errorMessage = e.message) }
             } catch (e: IllegalArgumentException) {
                 _uiState.update { it.copy(isLoadingPending = false, errorMessage = e.message) }
+            }
+        }
+    }
+
+    fun createManualTransaction(
+        amountCentavos: Long,
+        merchant: String,
+        category: String,
+        paymentMethod: String?,
+        onSuccess: () -> Unit,
+    ) {
+        val client = createClientOrNull() ?: run {
+            _uiState.update { it.copy(errorMessage = "Missing BACKEND_URL or API_KEY in android/local.properties") }
+            return
+        }
+        val body = try {
+            CreateTransactionRequest(
+                amountCentavos = amountCentavos,
+                merchant = merchant,
+                category = category,
+                paymentMethod = paymentMethod,
+            )
+        } catch (e: IllegalArgumentException) {
+            _uiState.update { it.copy(errorMessage = e.message) }
+            return
+        }
+
+        _uiState.update { it.copy(isCreatingTransaction = true, errorMessage = null) }
+
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    client.createTransaction(body)
+                }
+                _uiState.update { it.copy(isCreatingTransaction = false) }
+                onSuccess()
+                refreshHistory()
+            } catch (e: ApiException) {
+                _uiState.update { it.copy(isCreatingTransaction = false, errorMessage = e.message) }
+            } catch (e: IllegalArgumentException) {
+                _uiState.update { it.copy(isCreatingTransaction = false, errorMessage = e.message) }
             }
         }
     }

@@ -20,6 +20,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -62,7 +63,16 @@ fun ExpenseTrackerApp(
     onLoadMorePending: () -> Unit,
     onSelectPeriod: (SummaryPeriod) -> Unit,
     onLoadMoreHistory: () -> Unit,
+    onAddExpense: (
+        amountCentavos: Long,
+        merchant: String,
+        category: String,
+        paymentMethod: String?,
+        onSuccess: () -> Unit,
+    ) -> Unit,
 ) {
+    var showAddDialog by remember { mutableStateOf(false) }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -71,6 +81,11 @@ fun ExpenseTrackerApp(
                     TextButton(onClick = onRefresh) { Text("Refresh") }
                 },
             )
+        },
+        floatingActionButton = {
+            FloatingActionButton(onClick = { showAddDialog = true }) {
+                Text("+", style = MaterialTheme.typography.headlineSmall)
+            }
         },
         bottomBar = {
             NavigationBar {
@@ -141,6 +156,127 @@ fun ExpenseTrackerApp(
             }
         }
     }
+
+    if (showAddDialog) {
+        AddExpenseDialog(
+            isSaving = uiState.isCreatingTransaction,
+            onDismiss = { showAddDialog = false },
+            onSave = { amountCentavos, merchant, category, paymentMethod ->
+                onAddExpense(amountCentavos, merchant, category, paymentMethod) {
+                    showAddDialog = false
+                }
+            },
+        )
+    }
+}
+
+private val COMMON_PAYMENT_METHODS = listOf("Cash", "GCash", "Card")
+
+@Composable
+private fun AddExpenseDialog(
+    isSaving: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (amountCentavos: Long, merchant: String, category: String, paymentMethod: String?) -> Unit,
+) {
+    var amountText by remember { mutableStateOf("") }
+    var merchant by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("Food") }
+    var paymentMethod by remember { mutableStateOf("Cash") }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        title = { Text("Add Expense") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { amountText = it },
+                    label = { Text("Amount (₱)") },
+                    placeholder = { Text("250.00") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = merchant,
+                    onValueChange = { merchant = it },
+                    label = { Text("Merchant") },
+                    placeholder = { Text("Jollibee, Jeepney, etc.") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = category,
+                    onValueChange = { category = it },
+                    label = { Text("Category") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (preset in COMMON_CATEGORIES) {
+                        FilterChip(
+                            selected = category.trim().equals(preset, ignoreCase = true),
+                            onClick = { category = preset },
+                            label = { Text(preset) },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = paymentMethod,
+                    onValueChange = { paymentMethod = it },
+                    label = { Text("Payment Method") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    for (method in COMMON_PAYMENT_METHODS) {
+                        FilterChip(
+                            selected = paymentMethod.trim().equals(method, ignoreCase = true),
+                            onClick = { paymentMethod = method },
+                            label = { Text(method) },
+                        )
+                    }
+                }
+                validationError?.let { err ->
+                    Text(
+                        text = err,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isSaving,
+                onClick = {
+                    val centavos = parsePhpToCentavos(amountText)
+                    val m = merchant.trim()
+                    val c = category.trim()
+                    val pm = paymentMethod.trim().ifEmpty { null }
+                    when {
+                        centavos == null -> validationError = "Enter a valid positive amount (e.g. 250.50)"
+                        m.isEmpty() || c.isEmpty() -> validationError = "Merchant and category cannot be blank"
+                        else -> {
+                            validationError = null
+                            onSave(centavos, m, c, pm)
+                        }
+                    }
+                },
+            ) {
+                Text(if (isSaving) "Saving..." else "Save")
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !isSaving, onClick = onDismiss) { Text("Cancel") }
+        },
+    )
 }
 
 @Composable

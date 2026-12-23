@@ -257,3 +257,268 @@ describe("GET /api/summary", () => {
     }
   });
 });
+
+describe("POST /api/transactions", () => {
+  it("requires x-api-key", async () => {
+    const { app } = setup();
+    const res = await request(app)
+      .post("/api/transactions")
+      .send({ amountCentavos: 15000, merchant: "Jollibee" });
+    expect(res.status).toBe(401);
+  });
+
+  it("creates a manual transaction with defaults and null event links", async () => {
+    const { app } = setup();
+    const res = await request(app)
+      .post("/api/transactions")
+      .set("x-api-key", API_KEY)
+      .send({ amountCentavos: 15000, merchant: "  Jollibee  " });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({
+      amountCentavos: 15000,
+      merchant: "Jollibee",
+      category: "Uncategorized",
+      paymentMethod: null,
+      reviewStatus: "CONFIRMED",
+      paymentEventId: null,
+      receiptEventId: null,
+      items: [],
+    });
+    expect(Number.isNaN(Date.parse(res.body.occurredAt))).toBe(false);
+  });
+
+  it("accepts explicit trimmed fields and PENDING_REVIEW status", async () => {
+    const { app } = setup();
+    const res = await request(app)
+      .post("/api/transactions")
+      .set("x-api-key", API_KEY)
+      .send({
+        amountCentavos: 25050,
+        merchant: "  Mercury Drug  ",
+        category: " Health ",
+        paymentMethod: " Cash ",
+        occurredAt: "2026-11-22T09:00:00+08:00",
+        reviewStatus: "PENDING_REVIEW",
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({
+      amountCentavos: 25050,
+      merchant: "Mercury Drug",
+      category: "Health",
+      paymentMethod: "Cash",
+      occurredAt: "2026-11-22T01:00:00.000Z",
+      reviewStatus: "PENDING_REVIEW",
+      paymentEventId: null,
+      receiptEventId: null,
+      items: [],
+    });
+  });
+
+  it("rejects invalid bodies with 400", async () => {
+    const { app, transactions } = setup();
+    const badBodies: unknown[] = [
+      { amountCentavos: 0, merchant: "Cafe" },
+      { amountCentavos: -100, merchant: "Cafe" },
+      { amountCentavos: 12.5, merchant: "Cafe" },
+      { amountCentavos: 2_147_483_648, merchant: "Cafe" },
+      { amountCentavos: 100, merchant: "   " },
+      { amountCentavos: 100, merchant: "Cafe", reviewStatus: "DISMISSED" },
+      { amountCentavos: 100, merchant: "Cafe", paymentEventId: 1 },
+      { amountCentavos: 100, merchant: "Cafe", occurredAt: "2026-11-22" },
+    ];
+
+    for (const body of badBodies) {
+      const res = await request(app)
+        .post("/api/transactions")
+        .set("x-api-key", API_KEY)
+        .send(body as object);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(res.body.error).toBe("Invalid request body");
+    }
+
+    expect(transactions).toHaveLength(0);
+  });
+});
+
+describe("Manual + Automatic SMS/Email combined workflow", () => {
+  const REAL_GCASH_SMS =
+    "Your payment of 505 pesos to TikTok repayment has been successfully processed on 11-22-26 09:21:03 AM. Ref no. 012XXXXX.";
+
+  const TIKTOK_ORDER_EMAIL = [
+    "From: TikTok Shop <no-reply@shop.tiktok.com>",
+    "Subject: Your order is confirmed!",
+    "Message-ID: <tiktok-order-576899@shop.tiktok.com>",
+    "Date: Sun, 22 Nov 2026 09:22:00 +0800",
+    "Content-Type: text/html; charset=utf-8",
+    "",
+    "<div>Order ID: 576899112233</div><div>Wireless Mouse x1 ₱505.00</div><div>Total ₱505.00</div>",
+  ].join("\r\n");
+
+  const LAZADA_COD_EMAIL = [
+    "From: Lazada <noreply@support.lazada.com.ph>",
+    "Subject: Order Being Processed #998877",
+    "Message-ID: <lazada-order-998877@support.lazada.com.ph>",
+    "Date: Sun, 22 Nov 2026 11:00:00 +0800",
+    "Content-Type: text/html; charset=utf-8",
+    "",
+    "<div>Order #998877</div><div>Paid by: Cash On Delivery</div><div>Total: ₱1,200.00</div>",
+  ].join("\r\n");
+
+  it("computes combined totals across manual, reconciled GCash+TikTok, and Lazada COD", async () => {
+    const { app } = setup();
+
+    // 1. Manual Cash expense (CONFIRMED immediately)
+    const manualRes = await request(app)
+      .post("/api/transactions")
+      .set("x-api-key", API_KEY)
+      .send({
+        amountCentavos: 25000,
+        merchant: "Jollibee",
+        category: "Food",
+        paymentMethod: "Cash",
+        occurredAt: "2026-11-22T04:00:00+08:00",
+      });
+    expect(manualRes.status).toBe(201);
+    expect(manualRes.body.reviewStatus).toBe("CONFIRMED");
+
+    // 2. Auto GCash SMS
+    const smsRes = await request(app)
+      .post("/api/ingest/sms")
+      .set("x-api-key", API_KEY)
+      .send({ rawSms: REAL_GCASH_SMS });
+    expect(smsRes.status).toBe(201);
+    expect(smsRes.body.outcome).toBe("CREATED");
+    expect(smsRes.body.transaction.reviewStatus).toBe("PENDING_REVIEW");
+
+    // 3. Matching TikTok Shop confirmation email (reconciles onto the GCash SMS tx)
+    const tiktokRes = await request(app)
+      .post("/api/ingest/email")
+      .set("x-api-key", API_KEY)
+      .send({ rawEmail: TIKTOK_ORDER_EMAIL });
+    expect(tiktokRes.status).toBe(200);
+    expect(tiktokRes.body.outcome).toBe("MATCHED");
+    expect(tiktokRes.body.transaction.id).toBe(smsRes.body.transaction.id);
+    expect(tiktokRes.body.transaction.paymentEventId).not.toBeNull();
+    expect(tiktokRes.body.transaction.receiptEventId).not.toBeNull();
+    expect(tiktokRes.body.transaction.items).toHaveLength(1);
+
+    // 4. Standalone Lazada COD email
+    const lazadaRes = await request(app)
+      .post("/api/ingest/email")
+      .set("x-api-key", API_KEY)
+      .send({ rawEmail: LAZADA_COD_EMAIL });
+    expect(lazadaRes.status).toBe(201);
+    expect(lazadaRes.body.outcome).toBe("CREATED");
+    expect(lazadaRes.body.transaction.reviewStatus).toBe("PENDING_REVIEW");
+
+    // 5. Pending queue contains only the 2 auto-ingested transactions
+    const pendingRes = await request(app)
+      .get("/api/transactions")
+      .query({ status: "PENDING_REVIEW" })
+      .set("x-api-key", API_KEY);
+    expect(pendingRes.status).toBe(200);
+    expect(pendingRes.body.data.map((t: { id: number }) => t.id)).toEqual([
+      lazadaRes.body.transaction.id,
+      tiktokRes.body.transaction.id,
+    ]);
+
+    // 6. Full list contains all 3 newest-first
+    const allRes = await request(app).get("/api/transactions").set("x-api-key", API_KEY);
+    expect(allRes.status).toBe(200);
+    expect(allRes.body.data.map((t: { id: number }) => t.id)).toEqual([
+      lazadaRes.body.transaction.id,
+      tiktokRes.body.transaction.id,
+      manualRes.body.id,
+    ]);
+
+    // 7. Summary combines manual + auto accurately
+    const summaryBefore = await request(app)
+      .get("/api/summary")
+      .query({ from: "2026-11-01T00:00:00+08:00", to: "2026-12-01T00:00:00+08:00" })
+      .set("x-api-key", API_KEY);
+    expect(summaryBefore.status).toBe(200);
+    expect(summaryBefore.body).toMatchObject({
+      totalCentavos: 195500,
+      count: 3,
+      pendingReviewCount: 2,
+      byCategory: [
+        { category: "Uncategorized", totalCentavos: 170500, count: 2 },
+        { category: "Food", totalCentavos: 25000, count: 1 },
+      ],
+    });
+
+    // 8. Recategorize & confirm the reconciled TikTok tx into Food alongside manual Cash
+    const patchRes = await request(app)
+      .patch(`/api/transactions/${tiktokRes.body.transaction.id}`)
+      .set("x-api-key", API_KEY)
+      .send({ category: "Food", reviewStatus: "CONFIRMED" });
+    expect(patchRes.status).toBe(200);
+
+    const summaryAfter = await request(app)
+      .get("/api/summary")
+      .query({ from: "2026-11-01T00:00:00+08:00", to: "2026-12-01T00:00:00+08:00" })
+      .set("x-api-key", API_KEY);
+    expect(summaryAfter.status).toBe(200);
+    expect(summaryAfter.body).toMatchObject({
+      totalCentavos: 195500,
+      count: 3,
+      pendingReviewCount: 1,
+      byCategory: [
+        { category: "Uncategorized", totalCentavos: 120000, count: 1 },
+        { category: "Food", totalCentavos: 75500, count: 2 },
+      ],
+    });
+  });
+
+  it("keeps a manual entry isolated from auto-reconciliation even with identical amount and time", async () => {
+    const { app } = setup();
+
+    const manualRes = await request(app)
+      .post("/api/transactions")
+      .set("x-api-key", API_KEY)
+      .send({
+        amountCentavos: 50500,
+        merchant: "TikTok Shop Cash",
+        category: "Shopping",
+        paymentMethod: "Cash",
+        occurredAt: "2026-11-22T01:21:03.000Z",
+      });
+    expect(manualRes.status).toBe(201);
+
+    const smsRes = await request(app)
+      .post("/api/ingest/sms")
+      .set("x-api-key", API_KEY)
+      .send({ rawSms: REAL_GCASH_SMS });
+    expect(smsRes.status).toBe(201);
+    expect(smsRes.body.outcome).toBe("CREATED");
+
+    const emailRes = await request(app)
+      .post("/api/ingest/email")
+      .set("x-api-key", API_KEY)
+      .send({ rawEmail: TIKTOK_ORDER_EMAIL });
+    expect(emailRes.status).toBe(200);
+    expect(emailRes.body.outcome).toBe("MATCHED");
+
+    // SMS and Email matched each other; manual entry remained separate and unlinked
+    expect(emailRes.body.transaction.id).toBe(smsRes.body.transaction.id);
+    expect(emailRes.body.transaction.id).not.toBe(manualRes.body.id);
+
+    const allRes = await request(app).get("/api/transactions").set("x-api-key", API_KEY);
+    const manualAfter = allRes.body.data.find((t: { id: number }) => t.id === manualRes.body.id);
+    expect(manualAfter.paymentEventId).toBeNull();
+    expect(manualAfter.receiptEventId).toBeNull();
+
+    const summaryRes = await request(app)
+      .get("/api/summary")
+      .query({ from: "2026-11-01T00:00:00+08:00", to: "2026-12-01T00:00:00+08:00" })
+      .set("x-api-key", API_KEY);
+    expect(summaryRes.status).toBe(200);
+    expect(summaryRes.body).toMatchObject({
+      totalCentavos: 101000,
+      count: 2,
+      pendingReviewCount: 1,
+    });
+  });
+});

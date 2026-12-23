@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
                     onLoadMorePending = vm::loadMorePending,
                     onSelectPeriod = vm::selectPeriod,
                     onLoadMoreHistory = vm::loadMoreHistory,
+                    onAddExpense = vm::createManualTransaction,
                 )
             }
         }

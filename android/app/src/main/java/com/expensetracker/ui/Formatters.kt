@@ -22,6 +22,32 @@ data class IsoDateRange(
 private val SHORT_DATE_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.US)
 
+private val PHP_INPUT_REGEX = Regex("""^\d+(?:\.\d{1,2})?$""")
+
+/**
+ * Parses a human-entered peso string (e.g. "505", "1,250.75", "₱ 89.05") into exact
+ * positive centavos fitting a Postgres INT32 column. Returns null on invalid input.
+ */
+fun parsePhpToCentavos(raw: String): Long? {
+    val cleaned = raw
+        .trim()
+        .replace(Regex("(?i)php"), "")
+        .replace("₱", "")
+        .replace(",", "")
+        .replace(" ", "")
+    if (!PHP_INPUT_REGEX.matches(cleaned)) return null
+
+    val parts = cleaned.split('.')
+    val pesos = parts[0].toLongOrNull() ?: return null
+    val cents = when (parts.size) {
+        1 -> 0L
+        else -> parts[1].padEnd(2, '0').toLongOrNull() ?: return null
+    }
+    if (pesos > (Int.MAX_VALUE.toLong() - cents) / 100L) return null
+    val total = pesos * 100L + cents
+    return if (total > 0L) total else null
+}
+
 fun formatPhp(centavos: Long): String {
     val sign = if (centavos < 0) "-" else ""
     val absolute = abs(centavos)

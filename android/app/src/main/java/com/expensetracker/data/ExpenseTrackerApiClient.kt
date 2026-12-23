@@ -74,6 +74,18 @@ class ExpenseTrackerApiClient(
         return TransactionPageDto.fromJson(executeJson(request))
     }
 
+    fun createTransaction(body: CreateTransactionRequest): TransactionDto {
+        val url = baseHttpUrl.newBuilder()
+            .addPathSegments("api/transactions")
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .post(body.toJson().toString().toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+
+        return TransactionDto.fromJson(executeJson(request, acceptedCodes = setOf(201)))
+    }
+
     fun patchTransaction(id: Int, patch: TransactionPatchRequest): TransactionDto {
         require(id > 0) { "id must be positive" }
         val url = baseHttpUrl.newBuilder()

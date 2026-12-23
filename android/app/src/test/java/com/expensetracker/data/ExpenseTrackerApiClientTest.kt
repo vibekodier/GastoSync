@@ -306,4 +306,50 @@ class ExpenseTrackerApiClientTest {
             assertEquals(0, stealHits.get())
         }
     }
+
+    @Test
+    fun createTransactionPostsPayloadAndParses201Response() {
+        nextStatus = 201
+        nextResponseBody = """
+            {
+              "id": 99,
+              "amountCentavos": 25000,
+              "merchant": "Jollibee",
+              "category": "Food",
+              "paymentMethod": "Cash",
+              "occurredAt": "2026-11-22T04:00:00.000Z",
+              "reviewStatus": "CONFIRMED",
+              "paymentEventId": null,
+              "receiptEventId": null,
+              "items": []
+            }
+        """.trimIndent()
+
+        val created = client.createTransaction(
+            CreateTransactionRequest(
+                amountCentavos = 25000L,
+                merchant = "  Jollibee  ",
+                category = " Food ",
+                paymentMethod = " Cash ",
+            ),
+        )
+
+        assertEquals("POST", lastMethod.get())
+        assertEquals("/api/transactions", lastRawUri.get())
+        assertEquals("test-secret-key", lastApiKey.get())
+        val sentJson = JSONObject(lastBody.get())
+        assertEquals(25000L, sentJson.getLong("amountCentavos"))
+        assertEquals("Jollibee", sentJson.getString("merchant"))
+        assertEquals("Food", sentJson.getString("category"))
+        assertEquals("Cash", sentJson.getString("paymentMethod"))
+
+        assertEquals(99, created.id)
+        assertEquals(25000L, created.amountCentavos)
+        assertEquals("Jollibee", created.merchant)
+        assertEquals("Food", created.category)
+        assertEquals("Cash", created.paymentMethod)
+        assertEquals(ReviewStatus.CONFIRMED, created.reviewStatus)
+        assertNull(created.paymentEventId)
+        assertNull(created.receiptEventId)
+    }
 }

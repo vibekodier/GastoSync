@@ -46,3 +46,4 @@
 
 ## Refactor Pass
 - [x] Baked Android `BuildConfig` (`BACKEND_URL` + `API_KEY` via gitignored `android/local.properties`) and removed in-app Backend Settings dialog + Keystore/`SharedPreferences` boilerplate
+- [x] Manual expense input (`POST /api/transactions` + Android quick-add FAB/dialog) and combined manual + SMS + email integration tests

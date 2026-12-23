@@ -17,6 +17,15 @@ export interface TransactionListWhere {
   OR?: [{ occurredAt: { lt: Date } }, { occurredAt: Date; id: { lt: number } }];
 }
 
+export interface TransactionCreate {
+  amountCentavos: number;
+  merchant: string;
+  category: string;
+  paymentMethod: string | null;
+  occurredAt: Date;
+  reviewStatus: ReviewStatus;
+}
+
 export interface TransactionPatch {
   merchant?: string;
   category?: string;
@@ -31,6 +40,10 @@ export interface TransactionsStore {
       take: number;
       include: { items: true };
     }): Promise<TransactionWithItems[]>;
+    create(args: {
+      data: TransactionCreate;
+      include: { items: true };
+    }): Promise<TransactionWithItems>;
     update(args: {
       where: { id: number };
       data: TransactionPatch;
@@ -68,6 +81,15 @@ const listQuerySchema = z
   .refine(isValidRange, { message: "from must be before to", path: ["from"] });
 
 const idParamsSchema = z.object({ id: int32IdString });
+
+const createBodySchema = z.strictObject({
+  amountCentavos: z.number().int().min(1).max(MAX_INT32),
+  merchant: z.string().trim().min(1).max(200),
+  category: z.string().trim().min(1).max(100).default("Uncategorized"),
+  paymentMethod: z.string().trim().min(1).max(100).nullable().optional(),
+  occurredAt: isoDateTime.optional(),
+  reviewStatus: z.enum(["CONFIRMED", "PENDING_REVIEW"]).default("CONFIRMED"),
+});
 
 const patchBodySchema = z
   .strictObject({
@@ -120,6 +142,32 @@ export function createTransactionsRouter(db: TransactionsStore): Router {
     const last = data.at(-1);
 
     res.json({ data, nextCursor: hasMore && last ? encodeCursor(last) : null });
+  });
+
+  // POST /api/transactions  (manual expense entry; not linked to any RawEvent)
+  router.post("/", async (req, res) => {
+    const body = createBodySchema.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: "Invalid request body", details: body.error.issues });
+      return;
+    }
+
+    const { amountCentavos, merchant, category, paymentMethod, occurredAt, reviewStatus } =
+      body.data;
+
+    const created = await db.transaction.create({
+      data: {
+        amountCentavos,
+        merchant,
+        category,
+        paymentMethod: paymentMethod ?? null,
+        occurredAt: occurredAt ? new Date(occurredAt) : new Date(),
+        reviewStatus,
+      },
+      include: { items: true },
+    });
+
+    res.status(201).json(created);
   });
 
   // PATCH /api/transactions/:id  { merchant?, category?, reviewStatus? }
