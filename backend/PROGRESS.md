@@ -62,6 +62,6 @@
   - [x] Polish & Docs Pass:
     - [x] Spending month `DatePickerDialog` (clamped `<= today`, `selectMonth` in `ExpenseTrackerViewModel`) when tapping the date label in `< Dec 2026 >`
     - [x] Generic Review tab & scan sheet copy (removed `"GCash"` / `"2882"` wording in favor of `"SMS"`, `"SMS + Receipt"`, `"e-wallet / payment SMS"`)
-    - [x] Fixed `LogScreen` `AMOUNT` input alignment (`₱` + placeholder/input centered tightly inside `BasicTextField` `decorationBox` with `TextAlign.Start` and `4.dp` min cursor box)
+    - [x] Fixed `LogScreen` `AMOUNT` input alignment (`rememberTextMeasurer()`-sized `BasicTextField` inside a centered `Row` with `FocusRequester` tap target, `TextAlign.Start`, and `3.dp` cursor padding only while typing)
     - [x] Applied custom app logo as Android adaptive icon (`mipmap-anydpi-v26` + `#1C1714` background) and legacy `mdpi`–`xxxhdpi` icons, wired `android:icon`/`android:roundIcon` in `AndroidManifest.xml` (42/42 Android JUnit tests passing + `assembleDebug` built `app-debug.apk`)
     - [x] Added push-ready root `README.md` (overview, features, architecture, tech stack, local dev, $0 Neon/Render/Apps Script deploy, APK build/install, API endpoints, tests, security/privacy notes)
