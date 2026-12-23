@@ -117,6 +117,7 @@ class MainActivity : ComponentActivity() {
                     onDeleteTransaction = vm::deleteTransaction,
                     onLoadMorePending = vm::loadMorePending,
                     onStepMonth = vm::stepMonth,
+                    onSelectMonth = vm::selectMonth,
                     onJumpToCurrentMonth = vm::jumpToCurrentMonth,
                     onToggleCategoryFilter = vm::toggleCategoryFilter,
                     onClearCategoryFilter = vm::clearCategoryFilter,

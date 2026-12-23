@@ -120,19 +120,19 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
     }
 
     fun stepMonth(deltaMonths: Long) {
+        selectMonth(_uiState.value.selectedMonth.plusMonths(deltaMonths))
+    }
+
+    fun selectMonth(month: YearMonth) {
         val currentMonth = YearMonth.now()
-        val target = _uiState.value.selectedMonth.plusMonths(deltaMonths)
-        val clamped = if (target.isAfter(currentMonth)) currentMonth else target
+        val clamped = if (month.isAfter(currentMonth)) currentMonth else month
         if (clamped == _uiState.value.selectedMonth) return
         _uiState.update { it.copy(selectedMonth = clamped, selectedCategoryFilter = null) }
         refreshHistory()
     }
 
     fun jumpToCurrentMonth() {
-        val currentMonth = YearMonth.now()
-        if (_uiState.value.selectedMonth == currentMonth) return
-        _uiState.update { it.copy(selectedMonth = currentMonth, selectedCategoryFilter = null) }
-        refreshHistory()
+        selectMonth(YearMonth.now())
     }
 
     fun toggleCategoryFilter(category: String) {

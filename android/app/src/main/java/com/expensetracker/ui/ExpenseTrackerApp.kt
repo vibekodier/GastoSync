@@ -120,6 +120,7 @@ fun ExpenseTrackerApp(
     onDeleteTransaction: (Int) -> Unit,
     onLoadMorePending: () -> Unit,
     onStepMonth: (Long) -> Unit,
+    onSelectMonth: (YearMonth) -> Unit,
     onJumpToCurrentMonth: () -> Unit,
     onToggleCategoryFilter: (String) -> Unit,
     onClearCategoryFilter: () -> Unit,
@@ -167,7 +168,7 @@ fun ExpenseTrackerApp(
                     selectedMonth = uiState.selectedMonth,
                     searchActive = showSpendingSearch,
                     onStepMonth = onStepMonth,
-                    onJumpToCurrentMonth = onJumpToCurrentMonth,
+                    onSelectMonth = onSelectMonth,
                     onToggleSearch = {
                         showSpendingSearch = !showSpendingSearch
                         if (!showSpendingSearch) spendingSearchQuery = ""
@@ -414,16 +415,20 @@ private fun WarmPaperHeader(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SpendingHeader(
     selectedMonth: YearMonth,
     searchActive: Boolean,
     onStepMonth: (Long) -> Unit,
-    onJumpToCurrentMonth: () -> Unit,
+    onSelectMonth: (YearMonth) -> Unit,
     onToggleSearch: () -> Unit,
 ) {
-    val currentMonth = YearMonth.now()
+    val today = remember { LocalDate.now() }
+    val todayUtcMillis = remember(today) { today.toUtcPickerMillis() }
+    val currentMonth = YearMonth.from(today)
     val atCurrentMonth = selectedMonth >= currentMonth
+    var showMonthPicker by remember { mutableStateOf(false) }
 
     Row(
         modifier = Modifier
@@ -475,7 +480,7 @@ private fun SpendingHeader(
                         color = PaperInk,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !atCurrentMonth, onClick = onJumpToCurrentMonth)
+                            .clickable { showMonthPicker = true }
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                     Box(
@@ -506,6 +511,41 @@ private fun SpendingHeader(
                     modifier = Modifier.size(19.dp),
                 )
             }
+        }
+    }
+
+    if (showMonthPicker) {
+        val initialDate = if (selectedMonth == currentMonth) today else selectedMonth.atDay(1)
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialDate.toUtcPickerMillis(),
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= todayUtcMillis
+                override fun isSelectableYear(year: Int): Boolean = year <= today.year
+            },
+        )
+        DatePickerDialog(
+            onDismissRequest = { showMonthPicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { millis ->
+                            val picked = millis.toUtcLocalDate()
+                            val clamped = if (picked.isAfter(today)) today else picked
+                            onSelectMonth(YearMonth.from(clamped))
+                        }
+                        showMonthPicker = false
+                    },
+                ) {
+                    Text("OK", color = Terracotta, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showMonthPicker = false }) {
+                    Text("Cancel", color = PaperMuted)
+                }
+            },
+        ) {
+            DatePicker(state = datePickerState)
         }
     }
 }
