@@ -93,6 +93,31 @@ function runManualBackfill() {
   return summary;
 }
 
+/**
+ * Scheduled runner for automatic $0 Gmail receipt capture without Cloudflare or a custom domain.
+ * Scans yesterday + today in Asia/Manila so overnight receipts aren't missed.
+ * Attach a time-driven trigger (Triggers -> Add Trigger -> runScheduledBackfill, hourly or daily).
+ */
+function runScheduledBackfill() {
+  const now = new Date();
+  const yesterday = new Date(now.getTime() - DAY_MS);
+  const startDate = Utilities.formatDate(yesterday, "Asia/Manila", "yyyy-MM-dd");
+  const endDate = Utilities.formatDate(now, "Asia/Manila", "yyyy-MM-dd");
+  const summary = runEmailBackfill_(startDate, endDate);
+  Logger.log(
+    "Scheduled backfill %s to %s -> Added %s / Matched %s / Already saved %s / Skipped or Failed %s (total %s)%s",
+    startDate,
+    endDate,
+    summary.added,
+    summary.matched,
+    summary.alreadySaved,
+    summary.skippedOrFailed,
+    summary.totalMatched,
+    summary.lastError ? " | Last error: " + summary.lastError : "",
+  );
+  return summary;
+}
+
 function runEmailBackfill_(startDateStr, endDateStr) {
   const range = validateAndParseRange_(startDateStr, endDateStr);
   const config = loadBackendConfig_();

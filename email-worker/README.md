@@ -84,3 +84,14 @@ Cloudflare Email Worker only receives **new** auto-forwarded emails and cannot q
    - Approve Google's permission prompt for your own account and copy the Web App URL (`https://script.google.com/macros/s/.../exec`).
 5. Add `EMAIL_BACKFILL_URL` and `EMAIL_BACKFILL_SECRET` to `android/local.properties` and rebuild the APK (wired in Step 2b).
 6. You can also test a month directly in the Apps Script editor by editing `startDate`/`endDate` in `runManualBackfill()` and clicking **Run**.
+
+## 7. Scheduled Auto-Capture (Free Trigger — No Cloudflare or Domain Needed)
+
+If you don't want to set up Cloudflare Email Routing or a custom domain, you can run `runScheduledBackfill()` on a free Google Apps Script time-driven trigger to automatically capture Shopee, Lazada, and TikTok Shop receipts:
+
+1. In your Apps Script project (with `email-worker/gmail-backfill.gs` pasted in), set `BACKEND_URL` and `API_KEY` under **Project Settings → Script Properties**. *(You only need `BACKFILL_SECRET` and a Web App deployment if you also want manual in-app backfill from Android.)*
+2. Click **Triggers** (alarm-clock icon in the left sidebar) → **Add Trigger**:
+   - **Choose which function to run:** `runScheduledBackfill`
+   - **Select event source:** `Time-driven`
+   - **Select type of time based trigger:** `Hour timer` (e.g. **Every hour**) or `Day timer`
+3. Save and approve the Gmail permission prompt. Each run scans yesterday + today (`Asia/Manila`) via `runEmailBackfill_`; duplicate emails are safely ignored by backend idempotency.
