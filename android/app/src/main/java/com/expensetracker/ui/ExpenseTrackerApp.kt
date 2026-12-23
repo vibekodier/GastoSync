@@ -100,6 +100,8 @@ fun ExpenseTrackerApp(
     onStartSmsScan: (startDate: LocalDate, endDateInclusive: LocalDate) -> Unit,
     onCancelSmsScan: () -> Unit,
     onClearSmsScanResult: () -> Unit,
+    onStartEmailScan: (startDate: LocalDate, endDateInclusive: LocalDate) -> Unit,
+    onClearEmailScanResult: () -> Unit,
     onSelectTab: (AppTab) -> Unit,
     onRefresh: () -> Unit,
     onClearError: () -> Unit,
@@ -149,6 +151,7 @@ fun ExpenseTrackerApp(
     }
 
     val isLiveHealthy = smsPermissionGranted && uiState.config.isConfigured
+    val isScanningAny = uiState.smsScan.isScanning || uiState.emailScan.isScanning
 
     Scaffold(
         containerColor = PaperBg,
@@ -207,9 +210,9 @@ fun ExpenseTrackerApp(
                         busyIds = uiState.busyTransactionIds,
                         isLoading = uiState.isLoadingPending,
                         hasMore = uiState.pendingNextCursor != null,
-                        isScanningSms = uiState.smsScan.isScanning,
+                        isScanning = isScanningAny,
                         onRefresh = onRefresh,
-                        onOpenScanPastSms = { showScanSmsSheet = true },
+                        onOpenScanPast = { showScanSmsSheet = true },
                         onConfirm = onConfirm,
                         onDismiss = onDismiss,
                         onEditAndConfirm = onEditAndConfirm,
@@ -261,12 +264,12 @@ fun ExpenseTrackerApp(
                 smsPermissionGranted = smsPermissionGranted,
                 readSmsPermissionGranted = readSmsPermissionGranted,
                 isConfigured = uiState.config.isConfigured,
-                isScanningSms = uiState.smsScan.isScanning,
+                isScanning = isScanningAny,
                 onRequestSmsPermission = {
                     showLiveSheet = false
                     onRequestSmsPermission()
                 },
-                onOpenScanPastSms = {
+                onOpenScanPast = {
                     showLiveSheet = false
                     showScanSmsSheet = true
                 },
@@ -281,14 +284,18 @@ fun ExpenseTrackerApp(
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = PaperBg,
         ) {
-            ScanPastSmsSheet(
-                scanState = uiState.smsScan,
+            ScanPastSheet(
+                smsScanState = uiState.smsScan,
+                emailScanState = uiState.emailScan,
                 readSmsPermissionGranted = readSmsPermissionGranted,
-                isConfigured = uiState.config.isConfigured,
+                isBackendConfigured = uiState.config.isConfigured,
+                isEmailBackfillConfigured = uiState.emailBackfillConfig.isConfigured,
                 onRequestReadSmsPermission = onRequestReadSmsPermission,
-                onStartScan = onStartSmsScan,
-                onCancelScan = onCancelSmsScan,
-                onClearResult = onClearSmsScanResult,
+                onStartSmsScan = onStartSmsScan,
+                onCancelSmsScan = onCancelSmsScan,
+                onClearSmsResult = onClearSmsScanResult,
+                onStartEmailScan = onStartEmailScan,
+                onClearEmailResult = onClearEmailScanResult,
                 onDismiss = { showScanSmsSheet = false },
             )
         }
@@ -903,9 +910,9 @@ private fun ReviewScreen(
     busyIds: Set<Int>,
     isLoading: Boolean,
     hasMore: Boolean,
-    isScanningSms: Boolean,
+    isScanning: Boolean,
     onRefresh: () -> Unit,
-    onOpenScanPastSms: () -> Unit,
+    onOpenScanPast: () -> Unit,
     onConfirm: (TransactionDto) -> Unit,
     onDismiss: (TransactionDto) -> Unit,
     onEditAndConfirm: (id: Int, merchant: String, category: String) -> Unit,
@@ -967,12 +974,12 @@ private fun ReviewScreen(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         OutlinedButton(
-                            onClick = onOpenScanPastSms,
+                            onClick = onOpenScanPast,
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, PaperBorder),
                         ) {
                             Text(
-                                text = if (isScanningSms) "Scanning Past SMS..." else "Scan Past SMS",
+                                text = if (isScanning) "Scanning Past..." else "Scan Past SMS & Gmail",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Terracotta,
@@ -990,7 +997,7 @@ private fun ReviewScreen(
                 ) {
                     item(key = "scan_past_sms_row") {
                         Surface(
-                            onClick = onOpenScanPastSms,
+                            onClick = onOpenScanPast,
                             shape = RoundedCornerShape(14.dp),
                             color = PaperSurface,
                             border = BorderStroke(1.dp, PaperBorder),
@@ -1004,12 +1011,12 @@ private fun ReviewScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = if (isScanningSms) "Scanning past GCash SMS..." else "Missed older GCash SMS?",
+                                    text = if (isScanning) "Scanning past expenses..." else "Missed older SMS or email?",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = PaperMuted,
                                 )
                                 Text(
-                                    text = if (isScanningSms) "View" else "Scan Past SMS",
+                                    text = if (isScanning) "View" else "Scan Past",
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = Terracotta,
@@ -1867,9 +1874,9 @@ private fun LiveStatusSheet(
     smsPermissionGranted: Boolean,
     readSmsPermissionGranted: Boolean,
     isConfigured: Boolean,
-    isScanningSms: Boolean,
+    isScanning: Boolean,
     onRequestSmsPermission: () -> Unit,
-    onOpenScanPastSms: () -> Unit,
+    onOpenScanPast: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     Column(
@@ -1955,13 +1962,13 @@ private fun LiveStatusSheet(
         }
 
         OutlinedButton(
-            onClick = onOpenScanPastSms,
+            onClick = onOpenScanPast,
             shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.dp, PaperBorder),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = if (isScanningSms) "View SMS Scan Progress" else "Scan Past SMS",
+                text = if (isScanning) "View Scan Progress" else "Scan Past SMS & Gmail",
                 color = Terracotta,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -1999,19 +2006,24 @@ private fun Long.toUtcLocalDate(): LocalDate =
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun ScanPastSmsSheet(
-    scanState: SmsScanUiState,
+private fun ScanPastSheet(
+    smsScanState: SmsScanUiState,
+    emailScanState: SmsScanUiState,
     readSmsPermissionGranted: Boolean,
-    isConfigured: Boolean,
+    isBackendConfigured: Boolean,
+    isEmailBackfillConfigured: Boolean,
     onRequestReadSmsPermission: () -> Unit,
-    onStartScan: (startDate: LocalDate, endDateInclusive: LocalDate) -> Unit,
-    onCancelScan: () -> Unit,
-    onClearResult: () -> Unit,
+    onStartSmsScan: (startDate: LocalDate, endDateInclusive: LocalDate) -> Unit,
+    onCancelSmsScan: () -> Unit,
+    onClearSmsResult: () -> Unit,
+    onStartEmailScan: (startDate: LocalDate, endDateInclusive: LocalDate) -> Unit,
+    onClearEmailResult: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val today = remember { LocalDate.now() }
     val todayUtcMillis = remember(today) { today.toUtcPickerMillis() }
 
+    var selectedSource by remember { mutableStateOf(BackfillSource.SMS) }
     var activePreset by remember { mutableStateOf<SmsScanPreset?>(SmsScanPreset.LAST_7_DAYS) }
     var startDate by remember {
         mutableStateOf(SmsBackfillScanner.presetDateRange(SmsScanPreset.LAST_7_DAYS, today).startDate)
@@ -2020,6 +2032,11 @@ private fun ScanPastSmsSheet(
         mutableStateOf(SmsBackfillScanner.presetDateRange(SmsScanPreset.LAST_7_DAYS, today).endDateInclusive)
     }
     var pickerTarget by remember { mutableStateOf<ActiveDatePickerTarget?>(null) }
+
+    val activeScanState = if (selectedSource == BackfillSource.SMS) smsScanState else emailScanState
+    val clearActiveResult = {
+        if (selectedSource == BackfillSource.SMS) onClearSmsResult() else onClearEmailResult()
+    }
 
     val rangeValidation = remember(startDate, endDate) {
         try {
@@ -2048,7 +2065,7 @@ private fun ScanPastSmsSheet(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Scan Past SMS",
+                    text = "Scan Past",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = PaperInk,
@@ -2074,38 +2091,94 @@ private fun ScanPastSmsSheet(
             }
         }
 
-        Text(
-            text = "Only GCash / 2882 outgoing expense SMS are read and uploaded. OTPs, MPINs, incoming transfers, and personal texts stay on-device.",
-            style = MaterialTheme.typography.bodySmall,
-            color = PaperMuted,
-        )
+        // Warm Paper segmented toggle: GCash SMS | Gmail
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(PaperSurfaceAlt)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            for (source in BackfillSource.entries) {
+                val active = selectedSource == source
+                Surface(
+                    onClick = { selectedSource = source },
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (active) PaperSurface else Color.Transparent,
+                    shadowElevation = if (active) 1.dp else 0.dp,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = source.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (active) PaperInk else PaperMuted,
+                        )
+                    }
+                }
+            }
+        }
 
-        if (!readSmsPermissionGranted) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = TerracottaSoft,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+        if (selectedSource == BackfillSource.SMS) {
+            Text(
+                text = "Only GCash / 2882 outgoing expense SMS are read and uploaded. OTPs, MPINs, incoming transfers, and personal texts stay on-device.",
+                style = MaterialTheme.typography.bodySmall,
+                color = PaperMuted,
+            )
+
+            if (!readSmsPermissionGranted) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = TerracottaSoft,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "READ_SMS permission is required to read historical messages from your inbox.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TerracottaText,
+                        )
+                        Button(
+                            onClick = onRequestReadSmsPermission,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Terracotta,
+                                contentColor = Color.White,
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Grant READ_SMS Permission", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        } else {
+            Text(
+                text = "Searches Shopee, Lazada, and TikTok Shop receipt emails via your Apps Script Web App and forwards them to the backend.",
+                style = MaterialTheme.typography.bodySmall,
+                color = PaperMuted,
+            )
+
+            if (!isEmailBackfillConfigured) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = TerracottaSoft,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = "READ_SMS permission is required to read historical messages from your inbox.",
+                        text = "Setup needed: deploy email-worker/gmail-backfill.gs as a Web App, then add EMAIL_BACKFILL_URL and EMAIL_BACKFILL_SECRET to android/local.properties and rebuild the APK.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TerracottaText,
+                        modifier = Modifier.padding(14.dp),
                     )
-                    Button(
-                        onClick = onRequestReadSmsPermission,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Terracotta,
-                            contentColor = Color.White,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text("Grant READ_SMS Permission", fontWeight = FontWeight.Bold)
-                    }
                 }
             }
         }
@@ -2132,12 +2205,12 @@ private fun ScanPastSmsSheet(
                         val selected = activePreset == preset
                         Surface(
                             onClick = {
-                                if (!scanState.isScanning) {
+                                if (!activeScanState.isScanning) {
                                     val range = SmsBackfillScanner.presetDateRange(preset, today)
                                     activePreset = preset
                                     startDate = range.startDate
                                     endDate = range.endDateInclusive
-                                    onClearResult()
+                                    clearActiveResult()
                                 }
                             },
                             shape = RoundedCornerShape(10.dp),
@@ -2163,14 +2236,14 @@ private fun ScanPastSmsSheet(
                     DatePickerChip(
                         label = "Start",
                         value = SCAN_DATE_FORMATTER.format(startDate),
-                        enabled = !scanState.isScanning,
+                        enabled = !activeScanState.isScanning,
                         onClick = { pickerTarget = ActiveDatePickerTarget.START },
                         modifier = Modifier.weight(1f),
                     )
                     DatePickerChip(
                         label = "End",
                         value = SCAN_DATE_FORMATTER.format(endDate),
-                        enabled = !scanState.isScanning,
+                        enabled = !activeScanState.isScanning,
                         onClick = { pickerTarget = ActiveDatePickerTarget.END },
                         modifier = Modifier.weight(1f),
                     )
@@ -2193,7 +2266,7 @@ private fun ScanPastSmsSheet(
             }
         }
 
-        if (scanState.isScanning) {
+        if (activeScanState.isScanning) {
             PaperCard {
                 Column(
                     modifier = Modifier
@@ -2201,10 +2274,10 @@ private fun ScanPastSmsSheet(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    val progressText = if (scanState.total > 0) {
-                        "Scanning ${scanState.current} / ${scanState.total}..."
-                    } else {
-                        "Reading matching GCash SMS..."
+                    val progressText = when {
+                        selectedSource == BackfillSource.GMAIL -> "Scanning Gmail receipts..."
+                        activeScanState.total > 0 -> "Scanning ${activeScanState.current} / ${activeScanState.total}..."
+                        else -> "Reading matching GCash SMS..."
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2217,17 +2290,19 @@ private fun ScanPastSmsSheet(
                             fontWeight = FontWeight.SemiBold,
                             color = PaperInk,
                         )
-                        Text(
-                            text = "Cancel",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = DangerRed,
-                            modifier = Modifier.clickable(onClick = onCancelScan),
-                        )
+                        if (selectedSource == BackfillSource.SMS) {
+                            Text(
+                                text = "Cancel",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = DangerRed,
+                                modifier = Modifier.clickable(onClick = onCancelSmsScan),
+                            )
+                        }
                     }
-                    if (scanState.total > 0) {
+                    if (selectedSource == BackfillSource.SMS && activeScanState.total > 0) {
                         LinearProgressIndicator(
-                            progress = { (scanState.current.toFloat() / scanState.total.toFloat()).coerceIn(0f, 1f) },
+                            progress = { (activeScanState.current.toFloat() / activeScanState.total.toFloat()).coerceIn(0f, 1f) },
                             color = Terracotta,
                             trackColor = PaperSurfaceAlt,
                             modifier = Modifier
@@ -2245,11 +2320,18 @@ private fun ScanPastSmsSheet(
                                 .clip(CircleShape),
                         )
                     }
+                    if (selectedSource == BackfillSource.GMAIL) {
+                        Text(
+                            text = "Runs sequentially on Apps Script; larger ranges can take 15–60s.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PaperMuted,
+                        )
+                    }
                 }
             }
         }
 
-        scanState.errorMessage?.let { err ->
+        activeScanState.errorMessage?.let { err ->
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = DangerSoft,
@@ -2264,16 +2346,38 @@ private fun ScanPastSmsSheet(
             }
         }
 
-        scanState.summary?.takeIf { !scanState.isScanning }?.let { summary ->
+        activeScanState.summary?.takeIf { !activeScanState.isScanning }?.let { summary ->
             ScanSummaryCard(
-                rangeLabel = scanState.rangeLabel,
+                rangeLabel = activeScanState.rangeLabel,
                 summary = summary,
+                emptyMessage = if (selectedSource == BackfillSource.SMS) {
+                    "No matching GCash expense SMS found in this date range."
+                } else {
+                    "No matching receipt emails found in this date range."
+                },
             )
         }
 
+        val canStart = when (selectedSource) {
+            BackfillSource.SMS -> readSmsPermissionGranted && isBackendConfigured
+            BackfillSource.GMAIL -> isEmailBackfillConfigured
+        } && rangeValidation == null && !activeScanState.isScanning
+
+        val buttonLabel = when {
+            activeScanState.isScanning -> "Scanning..."
+            selectedSource == BackfillSource.SMS -> "Scan SMS"
+            else -> "Scan Gmail"
+        }
+
         Button(
-            enabled = readSmsPermissionGranted && isConfigured && rangeValidation == null && !scanState.isScanning,
-            onClick = { onStartScan(startDate, endDate) },
+            enabled = canStart,
+            onClick = {
+                if (selectedSource == BackfillSource.SMS) {
+                    onStartSmsScan(startDate, endDate)
+                } else {
+                    onStartEmailScan(startDate, endDate)
+                }
+            },
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = Terracotta,
@@ -2284,7 +2388,7 @@ private fun ScanPastSmsSheet(
                 .height(48.dp),
         ) {
             Text(
-                text = if (scanState.isScanning) "Scanning..." else "Scan SMS",
+                text = buttonLabel,
                 fontWeight = FontWeight.Bold,
             )
         }
@@ -2314,7 +2418,7 @@ private fun ScanPastSmsSheet(
                                 ActiveDatePickerTarget.START -> startDate = selected
                                 ActiveDatePickerTarget.END -> endDate = selected
                             }
-                            onClearResult()
+                            clearActiveResult()
                         }
                         pickerTarget = null
                     },
@@ -2372,6 +2476,7 @@ private fun DatePickerChip(
 private fun ScanSummaryCard(
     rangeLabel: String?,
     summary: SmsScanSummary,
+    emptyMessage: String,
 ) {
     PaperCard {
         Column(
@@ -2403,7 +2508,7 @@ private fun ScanSummaryCard(
 
             if (summary.totalMatched == 0) {
                 Text(
-                    text = "No matching GCash expense SMS found in this date range.",
+                    text = emptyMessage,
                     style = MaterialTheme.typography.bodySmall,
                     color = PaperInk,
                 )

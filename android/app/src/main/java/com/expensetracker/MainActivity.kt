@@ -87,6 +87,8 @@ class MainActivity : ComponentActivity() {
                     onStartSmsScan = vm::startSmsScan,
                     onCancelSmsScan = vm::cancelSmsScan,
                     onClearSmsScanResult = vm::clearSmsScanResult,
+                    onStartEmailScan = vm::startEmailScan,
+                    onClearEmailScanResult = vm::clearEmailScanResult,
                     onSelectTab = vm::selectTab,
                     onRefresh = vm::refreshAll,
                     onClearError = vm::clearError,

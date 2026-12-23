@@ -7,6 +7,7 @@ import com.expensetracker.data.ApiException
 import com.expensetracker.data.AppConfig
 import com.expensetracker.data.BackendConfig
 import com.expensetracker.data.CreateTransactionRequest
+import com.expensetracker.data.EmailBackfillConfig
 import com.expensetracker.data.ReviewStatus
 import com.expensetracker.data.SummaryDto
 import com.expensetracker.data.TransactionDto
@@ -46,6 +47,11 @@ enum class AppTab(val label: String) {
     SPENDING("Spending"),
 }
 
+enum class BackfillSource(val label: String) {
+    SMS("GCash SMS"),
+    GMAIL("Gmail"),
+}
+
 data class SmsScanUiState(
     val isScanning: Boolean = false,
     val rangeLabel: String? = null,
@@ -58,6 +64,7 @@ data class SmsScanUiState(
 data class ExpenseTrackerUiState(
     val selectedTab: AppTab = AppTab.LOG,
     val config: BackendConfig = BackendConfig("", ""),
+    val emailBackfillConfig: EmailBackfillConfig = EmailBackfillConfig("", ""),
     val isLoadingPending: Boolean = false,
     val pendingTransactions: List<TransactionDto> = emptyList(),
     val pendingNextCursor: String? = null,
@@ -70,13 +77,17 @@ data class ExpenseTrackerUiState(
     val historyTransactions: List<TransactionDto> = emptyList(),
     val historyNextCursor: String? = null,
     val smsScan: SmsScanUiState = SmsScanUiState(),
+    val emailScan: SmsScanUiState = SmsScanUiState(),
     val toastMessage: String? = null,
     val errorMessage: String? = null,
 )
 
 class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(
-        ExpenseTrackerUiState(config = AppConfig.read()),
+        ExpenseTrackerUiState(
+            config = AppConfig.read(),
+            emailBackfillConfig = AppConfig.readEmailBackfill(),
+        ),
     )
     val uiState: StateFlow<ExpenseTrackerUiState> = _uiState.asStateFlow()
     private var smsScanJob: Job? = null
@@ -399,12 +410,7 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
             return
         }
 
-        val fmt = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
-        val label = if (startDate == endDateInclusive) {
-            fmt.format(startDate)
-        } else {
-            "${fmt.format(startDate)} – ${fmt.format(endDateInclusive)}"
-        }
+        val label = formatScanRangeLabel(startDate, endDateInclusive)
 
         _uiState.update {
             it.copy(
@@ -530,6 +536,113 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
     fun clearSmsScanResult() {
         if (_uiState.value.smsScan.isScanning) return
         _uiState.update { it.copy(smsScan = SmsScanUiState()) }
+    }
+
+    fun startEmailScan(startDate: LocalDate, endDateInclusive: LocalDate) {
+        if (_uiState.value.emailScan.isScanning) return
+
+        val client = try {
+            AppConfig.createEmailBackfillClient()
+        } catch (e: IllegalArgumentException) {
+            _uiState.update { it.copy(emailScan = SmsScanUiState(errorMessage = e.message)) }
+            return
+        } ?: run {
+            _uiState.update {
+                it.copy(
+                    emailScan = SmsScanUiState(
+                        errorMessage = "Missing EMAIL_BACKFILL_URL or EMAIL_BACKFILL_SECRET in android/local.properties",
+                    ),
+                )
+            }
+            return
+        }
+
+        try {
+            SmsBackfillScanner.validateDateRange(startDate, endDateInclusive)
+        } catch (e: IllegalArgumentException) {
+            _uiState.update { it.copy(emailScan = SmsScanUiState(errorMessage = e.message)) }
+            return
+        }
+
+        val label = formatScanRangeLabel(startDate, endDateInclusive)
+        _uiState.update {
+            it.copy(
+                emailScan = SmsScanUiState(
+                    isScanning = true,
+                    rangeLabel = label,
+                ),
+            )
+        }
+
+        viewModelScope.launch {
+            try {
+                val response = withContext(Dispatchers.IO) {
+                    client.backfill(startDate, endDateInclusive)
+                }
+                if (!response.ok) {
+                    _uiState.update {
+                        it.copy(
+                            emailScan = SmsScanUiState(
+                                isScanning = false,
+                                rangeLabel = label,
+                                errorMessage = response.error ?: "Gmail backfill failed.",
+                            ),
+                        )
+                    }
+                    return@launch
+                }
+
+                val summary = response.toScanSummary()
+                _uiState.update {
+                    it.copy(
+                        emailScan = SmsScanUiState(
+                            isScanning = false,
+                            rangeLabel = label,
+                            current = summary.totalMatched,
+                            total = summary.totalMatched,
+                            summary = summary,
+                        ),
+                    )
+                }
+                if (summary.added > 0 || summary.matched > 0) {
+                    refreshAll()
+                }
+            } catch (e: ApiException) {
+                _uiState.update {
+                    it.copy(
+                        emailScan = SmsScanUiState(
+                            isScanning = false,
+                            rangeLabel = label,
+                            errorMessage = e.message,
+                        ),
+                    )
+                }
+            } catch (e: IllegalArgumentException) {
+                _uiState.update {
+                    it.copy(
+                        emailScan = SmsScanUiState(
+                            isScanning = false,
+                            rangeLabel = label,
+                            errorMessage = e.message,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearEmailScanResult() {
+        if (_uiState.value.emailScan.isScanning) return
+        _uiState.update { it.copy(emailScan = SmsScanUiState()) }
+    }
+
+    private fun formatScanRangeLabel(startDate: LocalDate, endDateInclusive: LocalDate): String {
+        val fmt = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
+        return if (startDate == endDateInclusive) {
+            fmt.format(startDate)
+        } else {
+            "${fmt.format(startDate)} – ${fmt.format(endDateInclusive)}"
+        }
     }
 
     private fun createClientOrNull() = try {

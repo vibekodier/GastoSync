@@ -28,6 +28,8 @@ fun String.asBuildConfigString(): String = buildString {
 
 val defaultBackendUrl = localProps.getProperty("BACKEND_URL", "").trim().trimEnd('/')
 val defaultApiKey = localProps.getProperty("API_KEY", "").trim()
+val defaultEmailBackfillUrl = localProps.getProperty("EMAIL_BACKFILL_URL", "").trim()
+val defaultEmailBackfillSecret = localProps.getProperty("EMAIL_BACKFILL_SECRET", "").trim()
 
 android {
     namespace = "com.expensetracker"
@@ -42,6 +44,8 @@ android {
 
         buildConfigField("String", "BACKEND_URL", defaultBackendUrl.asBuildConfigString())
         buildConfigField("String", "API_KEY", defaultApiKey.asBuildConfigString())
+        buildConfigField("String", "EMAIL_BACKFILL_URL", defaultEmailBackfillUrl.asBuildConfigString())
+        buildConfigField("String", "EMAIL_BACKFILL_SECRET", defaultEmailBackfillSecret.asBuildConfigString())
     }
 
     buildTypes {
