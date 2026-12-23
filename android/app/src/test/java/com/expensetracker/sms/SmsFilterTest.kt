@@ -35,10 +35,17 @@ class SmsFilterTest {
             "Your payment password was changed.",
             "Your payment of PHP 500.00 failed.",
             "Your payment of PHP 300.00 was declined.",
+            "Your GCash payment of PHP 320.00 was unsuccessful.",
+            "Your payment of PHP 320.00 has been cancelled.",
+            "Your payment of PHP 320.00 was canceled.",
             "Please review your payment settings.",
+            "GCash App 2.0 payment update available.",
             "Authentication code for your GCash payment: 445566.",
             "Verification code for GCash payment: 112233.",
             "You have received 500 pesos from Juan Dela Cruz.",
+            "You've received PHP 500.00 from Maria Santos.",
+            "You received PHP 500.00 from Pedro.",
+            "We have sent you a PHP 50.00 promo voucher!",
             "Enjoy cashback promos this weekend!",
             "   ",
         )
@@ -46,6 +53,19 @@ class SmsFilterTest {
             assertFalse("Expected blocked: $body", SmsFilter.shouldUploadSms("GCash", body))
         }
         assertFalse(SmsFilter.shouldUploadSms("GCash", null))
+    }
+
+    @Test
+    fun allowsNonTemplatedOutgoingGcashFormats() {
+        val allowed = listOf(
+            "You have sent PHP 250.00 to 09171234567 (Juan Dela Cruz) on 12-23-26 10:15 AM. Ref. No. 556677889.",
+            "You sent P180.00 to Store B via GCash. Ref No. 112233.",
+            "You have paid PHP 420.00 to MERALCO using GCash. Ref No. 445566.",
+            "Your GCash payment of PHP 320.00 to Starbucks was completed. Ref. No. 778899.",
+        )
+        for (body in allowed) {
+            assertTrue("Expected allowed: $body", SmsFilter.shouldUploadSms("GCash", body))
+        }
     }
 
     @Test

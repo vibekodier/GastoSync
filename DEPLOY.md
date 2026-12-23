@@ -37,7 +37,10 @@ Keep it private—do not commit it to Git.
    - Wait until the service status is **Live** and Render's `/health` check passes.
 5. Note your public URL: `https://<your-service>.onrender.com`.
 
-> **Optional Tier 3 LLM fallback:** leave unset to keep it disabled. To enable later, add all three in Render → **Environment**: `LLM_API_URL`, `LLM_API_KEY`, and `LLM_MODEL` (setting only some of them exits on startup).
+> **Optional Tier 3 LLM fallback ($0 Groq):** [render.yaml](render.yaml) pre-sets `LLM_API_URL` (`https://api.groq.com/openai/v1/chat/completions`) and `LLM_MODEL` (`llama-3.3-70b-versatile`), leaving `LLM_API_KEY` empty so Tier 3 stays safely disabled until you add a key. To turn it on:
+> 1. Create a free API key at <https://console.groq.com/keys>.
+> 2. In Render → your service → **Environment**, set `LLM_API_KEY` to your `gsk_...` key and save (Render auto-redeploys).
+> 3. Check Render logs for `API listening on port ... (Tier 3 LLM enabled)`.
 
 ## 4. Verify Live Deployment
 

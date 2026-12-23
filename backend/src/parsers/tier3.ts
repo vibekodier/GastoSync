@@ -21,6 +21,31 @@ export interface OpenAiCompatibleConfig {
   timeoutMs?: number;
 }
 
+export interface LlmEnvConfig {
+  LLM_API_URL?: string;
+  LLM_API_KEY?: string;
+  LLM_MODEL?: string;
+}
+
+/**
+ * Builds an OpenAI-compatible LLM client from env vars.
+ * Returns undefined when LLM_API_KEY is unset/blank so LLM_API_URL and LLM_MODEL
+ * can be pre-configured in render.yaml while keeping Tier 3 safely disabled.
+ */
+export function buildLlmClient(env: LlmEnvConfig): LlmClient | undefined {
+  const apiUrl = env.LLM_API_URL?.trim();
+  const apiKey = env.LLM_API_KEY?.trim();
+  const model = env.LLM_MODEL?.trim();
+
+  if (!apiKey) {
+    return undefined;
+  }
+  if (!apiUrl || !model) {
+    throw new Error("LLM_API_URL and LLM_MODEL must be set when LLM_API_KEY is provided");
+  }
+  return createOpenAiCompatibleClient({ apiUrl, apiKey, model });
+}
+
 const OpenAiChatResponseSchema = z.object({
   choices: z
     .array(

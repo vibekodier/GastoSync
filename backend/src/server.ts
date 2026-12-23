@@ -2,7 +2,7 @@ import "dotenv/config";
 import { z } from "zod";
 import { createApp } from "./app";
 import { createPrismaClient, validateDatabaseUrl } from "./db/client";
-import { createOpenAiCompatibleClient, type LlmClient } from "./parsers/tier3";
+import { buildLlmClient, type LlmClient } from "./parsers/tier3";
 
 // Treat `KEY=""` in .env the same as an unset variable
 const emptyToUndefined = (value: unknown) =>
@@ -37,21 +37,13 @@ if (!parsedEnv.success) {
 }
 const env = parsedEnv.data;
 
-function buildLlmClient(): LlmClient | undefined {
-  const { LLM_API_URL, LLM_API_KEY, LLM_MODEL } = env;
-  const setCount = [LLM_API_URL, LLM_API_KEY, LLM_MODEL].filter(Boolean).length;
-
-  if (setCount === 0) {
-    return undefined;
-  }
-  if (!LLM_API_URL || !LLM_API_KEY || !LLM_MODEL) {
-    console.error("LLM_API_URL, LLM_API_KEY and LLM_MODEL must all be set (or all unset)");
-    process.exit(1);
-  }
-  return createOpenAiCompatibleClient({ apiUrl: LLM_API_URL, apiKey: LLM_API_KEY, model: LLM_MODEL });
+let llmClient: LlmClient | undefined;
+try {
+  llmClient = buildLlmClient(env);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "Invalid LLM configuration");
+  process.exit(1);
 }
-
-const llmClient = buildLlmClient();
 const prisma = createPrismaClient(env.DATABASE_URL);
 const app = createApp({ db: prisma, apiKey: env.API_KEY, llmClient });
 

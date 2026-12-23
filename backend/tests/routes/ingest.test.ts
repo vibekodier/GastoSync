@@ -1,7 +1,12 @@
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, type AppStore } from "../../src/app";
+import { createOpenAiCompatibleClient } from "../../src/parsers/tier3";
 import { createInMemoryStore } from "../helpers/inMemoryStore";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 const API_KEY = "test-secret-api-key";
 
@@ -275,5 +280,107 @@ describe("POST /api/ingest/sms & POST /api/ingest/email", () => {
       .send("{invalid-json");
 
     expect(res.status).toBe(404);
+  });
+
+  it("falls back from Tier 2 miss to Groq-style Tier 3 JSON and creates a PENDING_REVIEW transaction", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  externalRef: "556677889",
+                  totalPaid: "250.00",
+                  merchant: "Juan Dela Cruz",
+                  paymentMethod: "GCash",
+                  occurredAt: "2026-12-23T10:15:00+08:00",
+                  items: [],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { store, rawEvents, transactions } = createInMemoryStore();
+    const llmClient = createOpenAiCompatibleClient({
+      apiUrl: "https://api.groq.com/openai/v1/chat/completions",
+      apiKey: "gsk_test_key",
+      model: "llama-3.3-70b-versatile",
+    });
+    const app = createApp({ db: store, apiKey: API_KEY, llmClient });
+
+    const sms =
+      "You have sent PHP 250.00 to 09171234567 (Juan Dela Cruz) on 12-23-26 10:15 AM. Ref. No. 556677889.";
+    const res = await request(app)
+      .post("/api/ingest/sms")
+      .set("x-api-key", API_KEY)
+      .send({ rawSms: sms, receivedAt: "2026-12-23T02:15:05.000Z" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(res.status).toBe(201);
+    expect(res.body.outcome).toBe("CREATED");
+    expect(res.body.tier).toBe(3);
+    expect(res.body.transaction.amountCentavos).toBe(25000);
+    expect(res.body.transaction.merchant).toBe("Juan Dela Cruz");
+    expect(res.body.transaction.paymentMethod).toBe("GCash");
+    expect(res.body.transaction.reviewStatus).toBe("PENDING_REVIEW");
+    expect(rawEvents).toHaveLength(1);
+    expect(rawEvents[0]?.status).toBe("PARSED");
+    expect(rawEvents[0]?.externalRef).toBe("556677889");
+    expect(transactions).toHaveLength(1);
+    expect(transactions[0]?.reviewStatus).toBe("PENDING_REVIEW");
+  });
+
+  it("returns 202 FAILED without creating a transaction when Tier 3 returns invalid Zod payload", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: JSON.stringify({
+                    externalRef: "556677890",
+                    totalPaid: "-250.00",
+                    merchant: "Juan Dela Cruz",
+                    paymentMethod: "GCash",
+                    items: [],
+                  }),
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      ),
+    );
+
+    const { store, rawEvents, transactions } = createInMemoryStore();
+    const llmClient = createOpenAiCompatibleClient({
+      apiUrl: "https://api.groq.com/openai/v1/chat/completions",
+      apiKey: "gsk_test_key",
+      model: "llama-3.3-70b-versatile",
+    });
+    const app = createApp({ db: store, apiKey: API_KEY, llmClient });
+
+    const res = await request(app)
+      .post("/api/ingest/sms")
+      .set("x-api-key", API_KEY)
+      .send({
+        rawSms: "You have sent PHP 250.00 to 09171234567. Ref. No. 556677890.",
+        receivedAt: "2026-12-23T02:15:05.000Z",
+      });
+
+    expect(res.status).toBe(202);
+    expect(res.body.outcome).toBe("FAILED");
+    expect(rawEvents).toHaveLength(1);
+    expect(rawEvents[0]?.status).toBe("FAILED");
+    expect(transactions).toHaveLength(0);
   });
 });

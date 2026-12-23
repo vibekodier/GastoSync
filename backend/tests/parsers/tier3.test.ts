@@ -1,5 +1,113 @@
-import { describe, expect, it, vi } from "vitest";
-import { parseWithLlmFallback, type LlmClient } from "../../src/parsers/tier3";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  buildLlmClient,
+  createOpenAiCompatibleClient,
+  parseWithLlmFallback,
+  type LlmClient,
+} from "../../src/parsers/tier3";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("buildLlmClient", () => {
+  it("stays disabled when LLM_API_KEY is unset or blank even if URL and model are pre-set", () => {
+    expect(buildLlmClient({})).toBeUndefined();
+    expect(
+      buildLlmClient({
+        LLM_API_URL: "https://api.groq.com/openai/v1/chat/completions",
+        LLM_MODEL: "llama-3.3-70b-versatile",
+      }),
+    ).toBeUndefined();
+    expect(
+      buildLlmClient({
+        LLM_API_URL: "https://api.groq.com/openai/v1/chat/completions",
+        LLM_MODEL: "llama-3.3-70b-versatile",
+        LLM_API_KEY: "   ",
+      }),
+    ).toBeUndefined();
+  });
+
+  it("throws when LLM_API_KEY is provided without LLM_API_URL or LLM_MODEL", () => {
+    expect(() =>
+      buildLlmClient({
+        LLM_API_KEY: "gsk_test_key",
+        LLM_MODEL: "llama-3.3-70b-versatile",
+      }),
+    ).toThrow("LLM_API_URL and LLM_MODEL");
+    expect(() =>
+      buildLlmClient({
+        LLM_API_KEY: "gsk_test_key",
+        LLM_API_URL: "https://api.groq.com/openai/v1/chat/completions",
+      }),
+    ).toThrow("LLM_API_URL and LLM_MODEL");
+  });
+
+  it("builds a Groq-compatible OpenAI client when all three vars are set", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '{"totalPaid":"250.00"}' } }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = buildLlmClient({
+      LLM_API_URL: "https://api.groq.com/openai/v1/chat/completions",
+      LLM_API_KEY: " gsk_test_key ",
+      LLM_MODEL: "llama-3.3-70b-versatile",
+    });
+
+    expect(client).toBeDefined();
+    const content = await client?.completeJson("system prompt", "user prompt");
+    expect(content).toBe('{"totalPaid":"250.00"}');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("https://api.groq.com/openai/v1/chat/completions");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toEqual({
+      "Content-Type": "application/json",
+      Authorization: "Bearer gsk_test_key",
+    });
+    expect(JSON.parse(String(init.body))).toEqual({
+      model: "llama-3.3-70b-versatile",
+      temperature: 0,
+      response_format: { type: "json_object" },
+      messages: [
+        { role: "system", content: "system prompt" },
+        { role: "user", content: "user prompt" },
+      ],
+    });
+  });
+});
+
+describe("createOpenAiCompatibleClient", () => {
+  it("throws on non-2xx responses and malformed Groq response bodies", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(new Response("rate limited", { status: 429 })),
+    );
+    const client = createOpenAiCompatibleClient({
+      apiUrl: "https://api.groq.com/openai/v1/chat/completions",
+      apiKey: "gsk_test_key",
+      model: "llama-3.3-70b-versatile",
+    });
+    await expect(client.completeJson("sys", "user")).rejects.toThrow("LLM HTTP 429");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce(
+        new Response(JSON.stringify({ choices: [] }), { status: 200 }),
+      ),
+    );
+    await expect(client.completeJson("sys", "user")).rejects.toThrow(
+      "Unexpected LLM API response shape",
+    );
+  });
+});
 
 describe("parseWithLlmFallback", () => {
   it("parses fenced LLM JSON and converts peso strings to exact centavos", async () => {

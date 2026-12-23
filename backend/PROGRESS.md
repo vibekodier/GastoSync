@@ -49,3 +49,4 @@
 - [x] Manual expense input (`POST /api/transactions` + Android quick-add FAB/dialog) and combined manual + SMS + email integration tests
 - [x] Warm Paper 3-tab Android UI redesign (`Log`, `Review`, `Spending` with `< Month >` backtracking, category breakdown bar, date-grouped timeline, and bottom sheets)
 - [x] Fixed GCash SMS parser & Android `SmsFilter` for `"Ref. No."` (period after `Ref`) + `P`-prefixed amounts
+- [x] Groq Tier 3 LLM repo setup: pre-configured `LLM_API_URL`/`LLM_MODEL` in `render.yaml` with `LLM_API_KEY` as `sync: false`, updated `buildLlmClient` to stay disabled when `LLM_API_KEY` is blank/unset, aligned outgoing SMS filter regexes (`You have sent`, `You have paid`, `Your GCash payment`) and tightened non-expense blocks (`unsuccessful`, `cancelled`/`canceled`, `you('ve| have) received`, `\b` before `PHP`/`P`) in `pipeline.ts` and `SmsFilter.kt`, added unit & end-to-end mocked Groq HTTP tests, and updated `.env.example` + `DEPLOY.md`

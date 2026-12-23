@@ -16,12 +16,12 @@ export type SmsPipelineResult =
   | { status: "FAILED"; reason: string };
 
 const SMS_BLOCKED_SENSITIVE_OR_NON_EXPENSE =
-  /\b(?:otp|one-time|mpin|pin|password|passcode|authentication\s+code|verification\s+code|security\s+code|do\s+not\s+share|never\s+share|cvv|card\s+number|you\s+have\s+received|failed|declined)\b/i;
+  /\b(?:otp|one-time|mpin|pin|password|passcode|authentication\s+code|verification\s+code|security\s+code|do\s+not\s+share|never\s+share|cvv|card\s+number|you(?:'ve|\s+have)?\s+received|failed|declined|unsuccessful|cancell?ed)\b/i;
 
-const SMS_PAYMENT_SIGNAL = /\b(?:payment|paid)\b/i;
+const SMS_PAYMENT_SIGNAL = /\b(?:payment|paid|you(?:'ve|\s+have)?\s+sent)\b/i;
 
 const SMS_AMOUNT_OR_REF_SIGNAL =
-  /(?:(?:₱|PHP|PhP|P)\s*\d|\b\d[\d,]*(?:\.\d{1,2})?\s*pesos?\b|Ref\.?(?:\s*no\.?|\s*#)\s*[A-Za-z0-9]+)/i;
+  /(?:₱\s*\d|\b(?:PHP|PhP|P)\s*\d|\b\d[\d,]*(?:\.\d{1,2})?\s*pesos?\b|Ref\.?(?:\s*no\.?|\s*#)\s*[A-Za-z0-9]+)/i;
 
 /**
  * Full 3-tier email parsing pipeline:
