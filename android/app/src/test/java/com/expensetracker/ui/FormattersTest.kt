@@ -79,4 +79,47 @@ class FormattersTest {
         assertNull(parsePhpToCentavos("abc"))
         assertNull(parsePhpToCentavos("99999999999"))
     }
+
+    @Test
+    fun formatCompactMonthFormatsShortMonthAndYear() {
+        assertEquals("Dec 2026", formatCompactMonth(YearMonth.of(2026, 12)))
+        assertEquals("Jan 2027", formatCompactMonth(YearMonth.of(2027, 1)))
+    }
+
+    @Test
+    fun formatRelativeShortDateTimeHandlesTodayYesterdayAndDates() {
+        val manila = ZoneId.of("Asia/Manila")
+        val today = LocalDate.of(2026, 12, 23)
+        assertEquals("Today · 2:14 PM", formatRelativeShortDateTime("2026-12-23T14:14:00+08:00", today, manila))
+        assertEquals("Yesterday · 9:05 AM", formatRelativeShortDateTime("2026-12-22T09:05:00+08:00", today, manila))
+        assertEquals("Dec 15 · 8:35 AM", formatRelativeShortDateTime("2026-12-15T08:35:00+08:00", today, manila))
+        assertEquals("Nov 5, 2025 · 6:00 PM", formatRelativeShortDateTime("2025-11-05T18:00:00+08:00", today, manila))
+        assertEquals("bad-ts", formatRelativeShortDateTime("bad-ts", today, manila))
+    }
+
+    @Test
+    fun dailyAverageCentavosHandlesCurrentPastFutureAndZero() {
+        val today = LocalDate.of(2026, 12, 23)
+        assertEquals(55373L, dailyAverageCentavos(1_273_586L, YearMonth.of(2026, 12), today))
+        assertEquals(1000L, dailyAverageCentavos(30_000L, YearMonth.of(2026, 11), today))
+        assertEquals(0L, dailyAverageCentavos(50_000L, YearMonth.of(2027, 1), today))
+        assertEquals(0L, dailyAverageCentavos(0L, YearMonth.of(2026, 12), today))
+    }
+
+    @Test
+    fun manualOccurredAtIsoSupportsLocalDate() {
+        val manila = ZoneId.of("Asia/Manila")
+        val now = ZonedDateTime.of(2026, 12, 23, 9, 30, 0, 0, manila)
+        assertEquals("2026-12-18T09:30:00+08:00", manualOccurredAtIso(LocalDate.of(2026, 12, 18), now))
+        assertEquals("2026-12-23T09:30:00+08:00", manualOccurredAtIso(LocalDate.of(2026, 12, 23), now))
+    }
+
+    @Test
+    fun formatRelativeElapsedFormatsMinutesHoursAndDays() {
+        val now = 10_000_000L
+        assertEquals("just now", formatRelativeElapsed(now - 30_000L, now))
+        assertEquals("2m ago", formatRelativeElapsed(now - 120_000L, now))
+        assertEquals("3h ago", formatRelativeElapsed(now - 10_800_000L, now))
+        assertEquals("2d ago", formatRelativeElapsed(now - 172_800_000L, now))
+    }
 }

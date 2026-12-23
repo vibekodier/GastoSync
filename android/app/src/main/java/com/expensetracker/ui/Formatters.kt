@@ -24,6 +24,8 @@ private val MONTH_TITLE_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
 private val SHORT_MONTH_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("MMM", Locale.US)
+private val COMPACT_MONTH_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("MMM yyyy", Locale.US)
 private val DAY_SAME_YEAR_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("MMM d", Locale.US)
 private val DAY_OTHER_YEAR_FORMATTER: DateTimeFormatter =
@@ -108,6 +110,49 @@ fun formatMonthTitle(month: YearMonth): String = MONTH_TITLE_FORMATTER.format(mo
 
 fun formatShortMonth(month: YearMonth): String = SHORT_MONTH_FORMATTER.format(month)
 
+fun formatCompactMonth(month: YearMonth): String = COMPACT_MONTH_FORMATTER.format(month)
+
+fun formatRelativeShortDateTime(
+    isoTimestamp: String,
+    today: LocalDate = LocalDate.now(),
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): String {
+    val instant = parseInstantOrNull(isoTimestamp) ?: return isoTimestamp
+    val zoned = instant.atZone(zoneId)
+    val dayLabel = when {
+        zoned.toLocalDate() == today -> "Today"
+        zoned.toLocalDate() == today.minusDays(1) -> "Yesterday"
+        zoned.year == today.year -> DAY_SAME_YEAR_FORMATTER.format(zoned.toLocalDate())
+        else -> DAY_OTHER_YEAR_FORMATTER.format(zoned.toLocalDate())
+    }
+    return "$dayLabel · ${TIME_ONLY_FORMATTER.format(zoned)}"
+}
+
+fun dailyAverageCentavos(
+    totalCentavos: Long,
+    month: YearMonth,
+    today: LocalDate = LocalDate.now(),
+): Long {
+    if (totalCentavos <= 0L) return 0L
+    val currentMonth = YearMonth.from(today)
+    if (month > currentMonth) return 0L
+    val daysElapsed = if (month == currentMonth) today.dayOfMonth.coerceAtLeast(1) else month.lengthOfMonth()
+    return Math.round(totalCentavos.toDouble() / daysElapsed.toDouble())
+}
+
+fun formatRelativeElapsed(
+    epochMs: Long,
+    nowMs: Long = System.currentTimeMillis(),
+): String {
+    val diffMs = (nowMs - epochMs).coerceAtLeast(0L)
+    return when {
+        diffMs < 60_000L -> "just now"
+        diffMs < 3_600_000L -> "${diffMs / 60_000L}m ago"
+        diffMs < 86_400_000L -> "${diffMs / 3_600_000L}h ago"
+        else -> "${diffMs / 86_400_000L}d ago"
+    }
+}
+
 fun monthRange(
     month: YearMonth,
     zoneId: ZoneId = ZoneId.systemDefault(),
@@ -125,5 +170,13 @@ fun manualOccurredAtIso(
     now: ZonedDateTime = ZonedDateTime.now(),
 ): String {
     val target = if (yesterday) now.minusDays(1) else now
+    return DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(target)
+}
+
+fun manualOccurredAtIso(
+    date: LocalDate,
+    now: ZonedDateTime = ZonedDateTime.now(),
+): String {
+    val target = ZonedDateTime.of(date, now.toLocalTime(), now.zone)
     return DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(target)
 }

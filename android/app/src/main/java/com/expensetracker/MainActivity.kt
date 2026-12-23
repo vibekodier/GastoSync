@@ -88,14 +88,20 @@ class MainActivity : ComponentActivity() {
                     onCancelSmsScan = vm::cancelSmsScan,
                     onClearSmsScanResult = vm::clearSmsScanResult,
                     onStartEmailScan = vm::startEmailScan,
+                    onScanGmailNow = vm::scanGmailNow,
                     onClearEmailScanResult = vm::clearEmailScanResult,
                     onSelectTab = vm::selectTab,
                     onRefresh = vm::refreshAll,
                     onClearError = vm::clearError,
                     onClearToast = vm::clearToast,
-                    onConfirm = { tx ->
-                        vm.reviewTransaction(id = tx.id, reviewStatus = ReviewStatus.CONFIRMED)
+                    onConfirmWithCategory = { tx, category ->
+                        vm.reviewTransaction(
+                            id = tx.id,
+                            category = category,
+                            reviewStatus = ReviewStatus.CONFIRMED,
+                        )
                     },
+                    onConfirmAll = vm::confirmAllPending,
                     onDismiss = { tx ->
                         vm.reviewTransaction(id = tx.id, reviewStatus = ReviewStatus.DISMISSED)
                     },

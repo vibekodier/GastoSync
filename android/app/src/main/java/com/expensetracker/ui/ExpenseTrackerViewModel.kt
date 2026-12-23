@@ -69,6 +69,7 @@ data class ExpenseTrackerUiState(
     val pendingTransactions: List<TransactionDto> = emptyList(),
     val pendingNextCursor: String? = null,
     val busyTransactionIds: Set<Int> = emptySet(),
+    val isConfirmingAll: Boolean = false,
     val isCreatingTransaction: Boolean = false,
     val selectedMonth: YearMonth = YearMonth.now(),
     val selectedCategoryFilter: String? = null,
@@ -78,6 +79,7 @@ data class ExpenseTrackerUiState(
     val historyNextCursor: String? = null,
     val smsScan: SmsScanUiState = SmsScanUiState(),
     val emailScan: SmsScanUiState = SmsScanUiState(),
+    val lastGmailScanAtEpochMs: Long? = null,
     val toastMessage: String? = null,
     val errorMessage: String? = null,
 )
@@ -282,6 +284,63 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
                     )
                 }
             }
+        }
+    }
+
+    fun confirmAllPending(categoryOverrides: Map<Int, String> = emptyMap()) {
+        val state = _uiState.value
+        if (state.isConfirmingAll || state.pendingTransactions.isEmpty()) return
+        val client = createClientOrNull() ?: run {
+            _uiState.update { it.copy(errorMessage = "Missing BACKEND_URL or API_KEY in android/local.properties") }
+            return
+        }
+
+        val snapshot = state.pendingTransactions
+        val snapshotIds = snapshot.map { it.id }.toSet()
+        _uiState.update {
+            it.copy(
+                isConfirmingAll = true,
+                busyTransactionIds = it.busyTransactionIds + snapshotIds,
+                errorMessage = null,
+            )
+        }
+
+        viewModelScope.launch {
+            val confirmedIds = mutableSetOf<Int>()
+            var firstError: String? = null
+
+            withContext(Dispatchers.IO) {
+                for (tx in snapshot) {
+                    try {
+                        val patch = TransactionPatchRequest(
+                            category = categoryOverrides[tx.id],
+                            reviewStatus = ReviewStatus.CONFIRMED,
+                        )
+                        client.patchTransaction(tx.id, patch)
+                        confirmedIds.add(tx.id)
+                    } catch (e: ApiException) {
+                        if (firstError == null) firstError = e.message
+                    } catch (e: IllegalArgumentException) {
+                        if (firstError == null) firstError = e.message
+                    }
+                }
+            }
+
+            _uiState.update { current ->
+                current.copy(
+                    isConfirmingAll = false,
+                    pendingTransactions = current.pendingTransactions.filterNot { it.id in confirmedIds },
+                    busyTransactionIds = current.busyTransactionIds - snapshotIds,
+                    toastMessage = if (confirmedIds.isNotEmpty()) {
+                        val count = confirmedIds.size
+                        "Confirmed $count expense${if (count == 1) "" else "s"}"
+                    } else {
+                        current.toastMessage
+                    },
+                    errorMessage = firstError,
+                )
+            }
+            refreshAll()
         }
     }
 
@@ -626,6 +685,7 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
                 }
 
                 val summary = response.toScanSummary()
+                val nowMs = System.currentTimeMillis()
                 _uiState.update {
                     it.copy(
                         emailScan = SmsScanUiState(
@@ -635,6 +695,7 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
                             total = summary.totalMatched,
                             summary = summary,
                         ),
+                        lastGmailScanAtEpochMs = nowMs,
                     )
                 }
                 if (summary.added > 0 || summary.matched > 0) {
@@ -658,6 +719,103 @@ class ExpenseTrackerViewModel(application: Application) : AndroidViewModel(appli
                             rangeLabel = label,
                             errorMessage = e.message,
                         ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun scanGmailNow() {
+        if (_uiState.value.emailScan.isScanning) return
+
+        val client = try {
+            AppConfig.createEmailBackfillClient()
+        } catch (e: IllegalArgumentException) {
+            _uiState.update { it.copy(errorMessage = e.message) }
+            return
+        } ?: run {
+            _uiState.update {
+                it.copy(
+                    errorMessage = "Missing EMAIL_BACKFILL_URL or EMAIL_BACKFILL_SECRET in android/local.properties",
+                )
+            }
+            return
+        }
+
+        val today = LocalDate.now()
+        val startDate = today.minusDays(1)
+        _uiState.update {
+            it.copy(
+                emailScan = SmsScanUiState(
+                    isScanning = true,
+                    rangeLabel = "Last 2 days",
+                ),
+                errorMessage = null,
+            )
+        }
+
+        viewModelScope.launch {
+            try {
+                val response = withContext(Dispatchers.IO) {
+                    client.backfill(startDate, today)
+                }
+                if (!response.ok) {
+                    val err = response.error ?: "Gmail scan failed."
+                    _uiState.update {
+                        it.copy(
+                            emailScan = SmsScanUiState(
+                                isScanning = false,
+                                rangeLabel = "Last 2 days",
+                                errorMessage = err,
+                            ),
+                            errorMessage = err,
+                        )
+                    }
+                    return@launch
+                }
+
+                val summary = response.toScanSummary()
+                val nowMs = System.currentTimeMillis()
+                val toast = if (summary.added > 0 || summary.matched > 0) {
+                    "Gmail: +${summary.added} added" +
+                        (if (summary.matched > 0) ", ${summary.matched} matched" else "")
+                } else {
+                    "Gmail: all caught up"
+                }
+                _uiState.update {
+                    it.copy(
+                        emailScan = SmsScanUiState(
+                            isScanning = false,
+                            rangeLabel = "Last 2 days",
+                            current = summary.totalMatched,
+                            total = summary.totalMatched,
+                            summary = summary,
+                        ),
+                        lastGmailScanAtEpochMs = nowMs,
+                        toastMessage = toast,
+                    )
+                }
+                refreshAll()
+            } catch (e: ApiException) {
+                _uiState.update {
+                    it.copy(
+                        emailScan = SmsScanUiState(
+                            isScanning = false,
+                            rangeLabel = "Last 2 days",
+                            errorMessage = e.message,
+                        ),
+                        errorMessage = e.message,
+                    )
+                }
+            } catch (e: IllegalArgumentException) {
+                _uiState.update {
+                    it.copy(
+                        emailScan = SmsScanUiState(
+                            isScanning = false,
+                            rangeLabel = "Last 2 days",
+                            errorMessage = e.message,
+                        ),
+                        errorMessage = e.message,
                     )
                 }
             }
