@@ -67,3 +67,20 @@ curl -X POST "http://127.0.0.1:8787/cdn-cgi/handler/email?from=no-reply@shop.tik
   -H "Content-Type: text/plain" \
   --data-binary @sample.eml
 ```
+
+## 6. Historical Gmail Backfill (Apps Script Web App)
+
+Cloudflare Email Worker only receives **new** auto-forwarded emails and cannot query past Gmail messages. To backfill historical Shopee / Lazada / TikTok Shop receipts (max **31 days** per run) directly from the Android app without Google OAuth's 7-day token expiry:
+
+1. Open [script.google.com](https://script.google.com) signed into your Gmail → **New project**.
+2. Replace `Code.gs` with the contents of `email-worker/gmail-backfill.gs`.
+3. Open **Project Settings → Script Properties** and add:
+   - `BACKEND_URL`: your HTTPS Render backend URL (e.g. `https://your-app.onrender.com`, no `/api/...` suffix)
+   - `API_KEY`: same `API_KEY` configured on your backend
+   - `BACKFILL_SECRET`: a random secret string shared with your Android build
+4. Click **Deploy → New deployment → Web app**:
+   - **Execute as:** `Me`
+   - **Who has access:** `Anyone` *(requests without a valid `BACKFILL_SECRET` are rejected with `Unauthorized`)*
+   - Approve Google's permission prompt for your own account and copy the Web App URL (`https://script.google.com/macros/s/.../exec`).
+5. Add `EMAIL_BACKFILL_URL` and `EMAIL_BACKFILL_SECRET` to `android/local.properties` and rebuild the APK (wired in Step 2b).
+6. You can also test a month directly in the Apps Script editor by editing `startDate`/`endDate` in `runManualBackfill()` and clicking **Run**.
