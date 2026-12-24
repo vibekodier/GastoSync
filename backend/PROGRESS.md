@@ -69,3 +69,4 @@
     - [x] Generated 2x HTML/CSS UI previews (`docs/screenshots/log.png`, `review.png`, `spending.png`) matching the Warm Paper Compose screens, embedded them in `README.md`, and polished the header, nav links, and copy
     - [x] Added **Supported Providers & Requirements** section to `README.md` documenting exact allowlisted providers (GCash/2882 SMS + Shopee/Lazada/TikTok Shop Gmail only) and strict Android/Gmail/TLS setup requirements
     - [x] Verified no secrets/APKs in tracked files or Git history and added prominent `> [!WARNING]` personal/portfolio "use at your own risk" disclaimers at the top of `README.md`, `DEPLOY.md`, and `email-worker/README.md`
+    - [x] Added root MIT `LICENSE` (`Copyright (c) 2026 Ronan John Gamboa`)
