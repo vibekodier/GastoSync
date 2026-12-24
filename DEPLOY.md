@@ -1,5 +1,8 @@
 # Expense Tracker — $0 Cloud Deploy Guide
 
+> [!WARNING]
+> **Personal & Portfolio Project — Use at Your Own Risk.** This deployment guide is for single-user self-hosting only (not public or Google Play distribution; `RECEIVE_SMS` / `READ_SMS` are restricted on Play Store). Provided **"AS IS"** without warranty or liability—you are solely responsible for your own secrets, hosting, data, platform compliance, and local privacy laws.
+
 Deploys the backend on **Neon PostgreSQL ($0)** + **Render Free Docker Web Service ($0)**, wired to the **Cloudflare Email Worker ($0)** and the **Android APK**.
 
 ## 1. Generate `API_KEY`

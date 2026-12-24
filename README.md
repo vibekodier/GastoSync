@@ -8,6 +8,10 @@
   A <strong>$0/month</strong>, self-hosted personal expense tracker for Philippine payment SMS and online shopping email receipts—with automatic reconciliation, categorization, and a companion Android app.
 </p>
 
+> [!WARNING]
+> **Personal & Portfolio Project — Use at Your Own Risk**
+> GastoSync is built strictly for **personal, single-user self-hosting and portfolio demonstration**—not for public or Google Play distribution. Google Play strictly restricts apps using `RECEIVE_SMS` / `READ_SMS` permissions, and Gmail automation here is designed only for your own account. If you fork, build, sideload, or deploy this project yourself, you do so **entirely at your own risk** and are solely responsible for your own secrets, data, platform policy compliance, and local privacy laws. This project is provided **"AS IS"**, without warranty or liability of any kind.
+
 <p align="center">
   <a href="#why-i-built-this">Why I Built This</a> ·
   <a href="#screenshots">Screenshots</a> ·

@@ -1,5 +1,8 @@
 # Expense Tracker — Cloudflare Email Worker
 
+> [!WARNING]
+> **Personal & Portfolio Project — Use at Your Own Risk.** Built strictly for single-user self-hosting on your own Gmail account (not for public or multi-user distribution). Provided **"AS IS"** without warranty or liability—you are solely responsible for your own secrets, data, platform policy compliance, and local privacy laws.
+
 Receives raw `.eml` emails from Cloudflare Email Routing (auto-forwarded by Gmail) and `POST`s them to the backend `POST /api/ingest/email` endpoint with `x-api-key`.
 
 ## 1. Deploy the Worker & Set Secrets

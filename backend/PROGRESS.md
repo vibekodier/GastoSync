@@ -68,3 +68,4 @@
     - [x] Renamed app to **GastoSync** (`strings.xml`, keeping `applicationId = "com.expensetracker"`), added "Why I Built This", "Screenshots" placeholder table, and "Design Decisions & Tradeoffs" near the top of `README.md`, rebuilt APK, and updated/renamed Drive file to `GastoSync.apk`
     - [x] Generated 2x HTML/CSS UI previews (`docs/screenshots/log.png`, `review.png`, `spending.png`) matching the Warm Paper Compose screens, embedded them in `README.md`, and polished the header, nav links, and copy
     - [x] Added **Supported Providers & Requirements** section to `README.md` documenting exact allowlisted providers (GCash/2882 SMS + Shopee/Lazada/TikTok Shop Gmail only) and strict Android/Gmail/TLS setup requirements
+    - [x] Verified no secrets/APKs in tracked files or Git history and added prominent `> [!WARNING]` personal/portfolio "use at your own risk" disclaimers at the top of `README.md`, `DEPLOY.md`, and `email-worker/README.md`
