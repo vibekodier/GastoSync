@@ -11,6 +11,7 @@
 <p align="center">
   <a href="#why-i-built-this">Why I Built This</a> ·
   <a href="#screenshots">Screenshots</a> ·
+  <a href="#supported-providers--requirements">Supported Providers</a> ·
   <a href="#design-decisions--tradeoffs">Design Decisions</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#local-development">Local Dev</a> ·
@@ -37,6 +38,29 @@ GastoSync automates the boring capture step using free infrastructure I own: SMS
 | Quick manual entry (`₱` amount, payment method, date, category) | Auto-captured SMS & Gmail inbox, line items, and one-tap triage | Monthly total, daily average, category filters, search, and timeline |
 
 <sub>HTML/CSS UI previews matching GastoSync's Warm Paper Jetpack Compose screens.</sub>
+
+---
+
+## Supported Providers & Requirements
+
+Auto-capture uses a **strict allowlist**—it does **not** detect every bank or e-wallet.
+
+| Channel | Provider | Exact Trigger / Allowlist |
+| --- | --- | --- |
+| **SMS** | GCash | Sender **`GCash`** or **`2882`** only (`SmsFilter.isGcashSender`). Must contain an outgoing payment signal + amount/ref; OTPs, MPINs, incoming transfers, and failed/cancelled alerts are blocked. |
+| **Gmail** | Shopee PH | Sender `info@mail.shopee.ph` with subject `Your order #<ID> has been delivered` or `Your payment has been confirmed`. |
+| **Gmail** | Lazada PH | Sender `noreply@support.lazada.com.ph` with subject `Order Being Processed #<ID>`. |
+| **Gmail** | TikTok Shop | Sender `no-reply@shop.tiktok.com` with subject `Your order is confirmed!`. |
+| **Manual** | Anything | The **Log** tab accepts any cash, card, bank, or e-wallet expense. |
+
+> **Not currently auto-detected:** Other banks and e-wallets (e.g., **Maya, BPI, BDO, UnionBank, SeaBank, GoTyme, ShopeePay, GrabPay**) are **not** captured automatically—log them manually on the **Log** tab unless new sender rules and parsers are added to `SmsFilter.kt`, `backend/src/parsers/`, and `email-worker/gmail-backfill.gs`.
+
+### Strict Settings & Permissions Required
+
+- **Android 13+ Restricted Settings & Sideloading:** Because GastoSync is sideloaded (not installed from Google Play), Android blocks SMS permissions by default. You must allow installing from unknown sources, open **Settings → Apps → GastoSync → ⋮ → Allow restricted settings**, and only then grant **`RECEIVE_SMS`** (live capture) and **`READ_SMS`** (only needed for **Scan Past**). Set battery usage to **Unrestricted** on aggressive OEM skins so background SMS capture isn't killed.
+- **Build-Time Credentials (`android/local.properties`):** There is no in-app server settings screen. `BACKEND_URL` (HTTPS) and `API_KEY` (≥32 chars) must be set at build time; `EMAIL_BACKFILL_URL` and `EMAIL_BACKFILL_SECRET` are also required for **Scan Gmail Now** and Gmail backfill.
+- **Gmail Capture Setup:** Gmail receipts require either deploying `email-worker/gmail-backfill.gs` with Script Properties + Google permission approval, or configuring Cloudflare Email Routing with an auto-forward filter (manual `Fwd:` emails break the Tier 1 sender/subject allowlist). Historical SMS and Gmail scans are strictly capped at **31 days per run**.
+- **Strict Backend TLS & Auth:** Production `DATABASE_URL` must use `sslmode=verify-full` or `sslmode=require` (`uselibpqcompat=true` is rejected). All `/api/*` endpoints require HTTPS (except `localhost` / `127.0.0.1` in local dev) and the `x-api-key` header.
 
 ---
 
